@@ -83,3 +83,30 @@ Provider Service owns all fields in this response. A provider is never considere
 ## 5. Versioning
 
 Breaking payload changes require a new event schema version/routing key and a new internal API version. Unknown schema versions are rejected and dead-lettered; they are not silently interpreted.
+
+
+## 6. Matching Service snapshot client implementation
+
+The Matching Service uses `HttpRepairRequestMatchingSnapshotClient` to call the endpoint above. The readiness event is only a trigger; the returned snapshot is the source of truth.
+
+Configuration is supplied through environment variables:
+
+| Variable | Purpose |
+|---|---|
+| `REPAIR_REQUEST_SERVICE_URL` | Repair Request Service base URL |
+| `MATCHING_OAUTH2_REGISTRATION_ID` | Spring OAuth2 client registration (default `matching-service`) |
+| `MATCHING_OAUTH2_CLIENT_ID` | Service client ID |
+| `MATCHING_OAUTH2_CLIENT_SECRET` | Service client secret |
+| `OAUTH2_TOKEN_URI` | Approved OAuth2 token endpoint |
+
+The registration requests the `matching.read` scope using the OAuth2 client-credentials grant. No end-user JWT is forwarded and no token or secret is stored in source control.
+
+The client validates the returned repair-request ID, `READY_FOR_MATCHING` state, required identifiers, category, fault category, required skills, service location and snapshot version before returning the snapshot to orchestration.
+
+Error handling:
+- 404 and 409 are retained as non-retryable upstream state/contract responses.
+- 429 and 5xx responses are classified as retryable.
+- Connection failures and unreadable upstream responses are represented as retryable 503 failures.
+- A mismatched repair-request ID or invalid/incomplete snapshot is rejected as a 502/409 contract failure.
+
+This implements the authenticated HTTP client slice of R3.4. RabbitMQ event consumption, event inbox/idempotency, orchestration and end-to-end authentication remain separate R3.4 work and are not claimed complete by this change.

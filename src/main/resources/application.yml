@@ -16,6 +16,20 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:guest}
     password: ${RABBITMQ_PASSWORD:guest}
+  security:
+    oauth2:
+      client:
+        registration:
+          matching-service:
+            provider: matching-issuer
+            client-id: ${MATCHING_OAUTH2_CLIENT_ID:}
+            client-secret: ${MATCHING_OAUTH2_CLIENT_SECRET:}
+            authorization-grant-type: client_credentials
+            client-authentication-method: client_secret_basic
+            scope: matching.read
+        provider:
+          matching-issuer:
+            token-uri: ${OAUTH2_TOKEN_URI}
 management:
   endpoints:
     web:
@@ -33,3 +47,6 @@ matching:
       base-url: ${REPAIR_REQUEST_SERVICE_URL:http://localhost:8082}
     provider:
       base-url: ${PROVIDER_SERVICE_URL:http://localhost:8083}
+
+    oauth2:
+      registration-id: ${MATCHING_OAUTH2_REGISTRATION_ID:matching-service}
