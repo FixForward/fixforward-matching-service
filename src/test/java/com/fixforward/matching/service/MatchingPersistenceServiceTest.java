@@ -26,6 +26,7 @@ class MatchingPersistenceServiceTest {
         var service = new MatchingPersistenceService(inboxRepository, resultRepository);
         var requestId = UUID.randomUUID();
         var assessmentId = UUID.randomUUID();
+        var customerId = UUID.randomUUID();
         var event = new RepairRequestReadyForMatchingEvent(UUID.randomUUID(),
                 RepairRequestReadyForMatchingEvent.EVENT_TYPE,
                 RepairRequestReadyForMatchingEvent.SCHEMA_VERSION,
@@ -34,7 +35,7 @@ class MatchingPersistenceServiceTest {
                 requestId, assessmentId, "MATCHED", 1, List.of());
         when(inboxRepository.insertIfAbsent(any(), anyString(), anyInt(), any(), any(), any(),
                 anyString(), anyString(), any(), any())).thenReturn(1);
-        when(resultRepository.upsertEvaluation(any(), eq(requestId), eq(assessmentId),
+        when(resultRepository.upsertEvaluation(any(), eq(requestId), eq(customerId), eq(assessmentId),
                 eq("MATCHED"), eq(1), eq("{\"outcome\":\"MATCHED\"}"))).thenReturn(1);
 
         assertTrue(service.persist(event, evaluation, "{\"snapshot\":true}",
@@ -43,7 +44,7 @@ class MatchingPersistenceServiceTest {
         verify(inboxRepository).insertIfAbsent(eq(event.eventId()), eq(event.eventType()),
                 eq(event.schemaVersion()), eq(event.occurredAt()), eq(requestId), eq(assessmentId),
                 eq("MATCHED"), eq("{\"snapshot\":true}"), any(), any());
-        verify(resultRepository).upsertEvaluation(any(), eq(requestId), eq(assessmentId),
+        verify(resultRepository).upsertEvaluation(any(), eq(requestId), eq(customerId), eq(assessmentId),
                 eq("MATCHED"), eq(1), eq("{\"outcome\":\"MATCHED\"}"));
     }
 
@@ -59,7 +60,7 @@ class MatchingPersistenceServiceTest {
         when(inboxRepository.insertIfAbsent(any(), anyString(), anyInt(), any(), any(), any(),
                 anyString(), anyString(), any(), any())).thenReturn(0);
 
-        assertTrue(!service.persist(event, evaluation, "{}", "{}"));
+        assertTrue(!service.persist(event, evaluation, UUID.randomUUID(), "{}", "{}"));
         verifyNoInteractions(resultRepository);
     }
 }
