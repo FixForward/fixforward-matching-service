@@ -48,9 +48,10 @@ class MatchingPostgresConcurrencyTest {
 
     private static final String UPSERT_RESULT = """
             INSERT INTO matching_results
-                (id, repair_request_id, assessment_id, outcome, ranking_version, result_json, evaluated_at)
-            VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb), CURRENT_TIMESTAMP)
+                (id, repair_request_id, customer_id, assessment_id, outcome, ranking_version, result_json, evaluated_at)
+            VALUES (?, ?, ?, ?, ?, ?, CAST(? AS jsonb), CURRENT_TIMESTAMP)
             ON CONFLICT (repair_request_id) DO UPDATE SET
+                customer_id = EXCLUDED.customer_id,
                 assessment_id = EXCLUDED.assessment_id,
                 outcome = EXCLUDED.outcome,
                 ranking_version = EXCLUDED.ranking_version,
@@ -186,10 +187,11 @@ class MatchingPostgresConcurrencyTest {
                             UUID assessmentId, String outcome) throws Exception {
         statement.setObject(1, UUID.randomUUID());
         statement.setObject(2, requestId);
-        statement.setObject(3, assessmentId);
-        statement.setString(4, outcome);
-        statement.setInt(5, 1);
-        statement.setString(6, "{\"outcome\":\"" + outcome + "\"}");
+        statement.setObject(3, UUID.randomUUID());
+        statement.setObject(4, assessmentId);
+        statement.setString(5, outcome);
+        statement.setInt(6, 1);
+        statement.setString(7, "{\"outcome\":\"" + outcome + "\"}");
     }
 
     private int count(String sql) throws Exception {
