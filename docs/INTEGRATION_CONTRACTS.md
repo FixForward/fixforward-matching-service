@@ -32,14 +32,14 @@ The endpoint is protected by `SCOPE_matching.read`. Provider Service remains aut
 - The deterministic `MatchingEngine` filters active/verified providers, supported category, active service area, active and available technicians, and technicians holding every required skill.
 - Ranking uses minimum matched-skill expertise, total years of experience, exact-postal match and optional feedback tie-breakers.
 - Outcome is `MATCHED` or `NO_ELIGIBLE_PROVIDERS`.
-- One logical row per repair request is maintained in `matching_results`; later assessment events update the same row. Event inbox status records the final evaluation outcome and does not represent customer acceptance.
+- One logical row per repair request is maintained in `matching_results`; a PostgreSQL `INSERT ... ON CONFLICT` upsert safely serializes concurrent first-result writes. Later assessment events update the same row.
+- Network calls and evaluation complete before the persistence transaction starts. The inbox marker and matching result are committed in one short database transaction.
 
 ## 5. Event inbox and versioning
 - Queue: `matching.repair-request-ready.v1`; exchange: `fixforward.events`; routing key: `repair-request.ready-for-matching.v1`.
 - Dead-letter exchange: `fixforward.events.dlx`; dead-letter queue: `matching.repair-request-ready.dlq`; routing key: `matching.repair-request-ready.dead`.
-- The consumer validates the event, fetches the Repair Request snapshot, calls Provider Service, evaluates candidates and persists result plus inbox entry transactionally.
-- Duplicate event IDs are acknowledged without repeating reads/evaluation. Later event IDs for new assessments update the existing logical result.
+- Inbox insertion uses PostgreSQL `ON CONFLICT DO NOTHING`; concurrent duplicate event IDs become a no-op and do not overwrite the result.
 - Breaking event/API changes require a new schema version/routing key/API version. Unknown event versions are dead-lettered.
 
 ## 6. Runtime limitations
-Provider and Repair Request live OAuth2 calls, RabbitMQ delivery, PostgreSQL migration execution and end-to-end workflow verification remain runtime integration tests; CI unit tests do not establish those runtime checks.
+The code-level persistence design is race-safe through PostgreSQL conflict handling, but concurrent-delivery behaviour still requires verification against a real PostgreSQL instance. Provider and Repair Request live OAuth2 calls, RabbitMQ delivery, PostgreSQL migration execution and end-to-end workflow verification remain runtime integration tests; CI unit tests do not establish those runtime checks. The approved OAuth2 token issuer/client-credentials flow must also be configured and verified before production service-to-service authentication is considered complete.

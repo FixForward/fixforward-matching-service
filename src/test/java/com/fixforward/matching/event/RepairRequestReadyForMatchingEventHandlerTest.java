@@ -1,6 +1,5 @@
 package com.fixforward.matching.event;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
@@ -11,13 +10,12 @@ import java.util.UUID;
 import com.fixforward.matching.client.RepairRequestMatchingSnapshot;
 import com.fixforward.matching.client.RepairRequestMatchingSnapshotClient;
 import com.fixforward.matching.domain.MatchingEngine;
-import com.fixforward.matching.entity.MatchingEventInboxEntity;
 import com.fixforward.matching.repository.MatchingEventInboxRepository;
 import com.fixforward.matching.service.MatchingOrchestrationService;
+import com.fixforward.matching.service.MatchingPersistenceService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
@@ -27,6 +25,7 @@ class RepairRequestReadyForMatchingEventHandlerTest {
     @Mock MatchingEventInboxRepository inboxRepository;
     @Mock RepairRequestMatchingSnapshotClient snapshotClient;
     @Mock MatchingOrchestrationService orchestrationService;
+    @Mock MatchingPersistenceService persistenceService;
     private RepairRequestReadyForMatchingEventHandler handler;
     private UUID eventId;
     private UUID requestId;
@@ -35,40 +34,35 @@ class RepairRequestReadyForMatchingEventHandlerTest {
     @BeforeEach
     void setUp() {
         handler = new RepairRequestReadyForMatchingEventHandler(inboxRepository, snapshotClient,
-                orchestrationService, new JacksonJsonMessageConverter());
+                orchestrationService, persistenceService, new JacksonJsonMessageConverter());
         eventId = UUID.fromString("10000000-0000-0000-0000-000000000001");
         requestId = UUID.fromString("20000000-0000-0000-0000-000000000002");
         assessmentId = UUID.fromString("30000000-0000-0000-0000-000000000003");
     }
 
     @Test
-    void fetchesSnapshotRunsMatchingAndPersistsCompletedInboxEntry() {
+    void fetchesSnapshotEvaluatesAndPersistsCompletedInboxEntry() {
         var event = validEvent();
         var snapshot = snapshot();
         when(inboxRepository.existsById(eventId)).thenReturn(false);
         when(snapshotClient.getSnapshot(requestId)).thenReturn(snapshot);
-        when(orchestrationService.evaluateAndPersist(snapshot)).thenReturn(
+        when(orchestrationService.evaluate(snapshot)).thenReturn(
                 new MatchingEngine.Evaluation(requestId, assessmentId, "MATCHED", 1, List.of()));
 
         handler.handle(event);
 
-        verify(orchestrationService).evaluateAndPersist(snapshot);
-        ArgumentCaptor<MatchingEventInboxEntity> captor =
-                ArgumentCaptor.forClass(MatchingEventInboxEntity.class);
-        verify(inboxRepository).saveAndFlush(captor.capture());
-        assertEquals(eventId, captor.getValue().getEventId());
-        assertEquals("MATCHED", captor.getValue().getProcessingStatus());
-        org.junit.jupiter.api.Assertions.assertTrue(
-                captor.getValue().getSnapshotJson().contains("READY_FOR_MATCHING"));
+        verify(orchestrationService).evaluate(snapshot);
+        verify(persistenceService).persist(eq(event), any(MatchingEngine.Evaluation.class),
+                contains("READY_FOR_MATCHING"), contains("MATCHED"));
     }
 
     @Test
-    void duplicateEventDoesNotCallUpstreamOrchestrator() {
+    void duplicateEventAlreadyRecordedDoesNotCallUpstreamOrOrchestrator() {
         when(inboxRepository.existsById(eventId)).thenReturn(true);
         handler.handle(validEvent());
         verify(snapshotClient, never()).getSnapshot(any());
-        verify(orchestrationService, never()).evaluateAndPersist(any());
-        verify(inboxRepository, never()).saveAndFlush(any());
+        verify(orchestrationService, never()).evaluate(any());
+        verify(persistenceService, never()).persist(any(), any(), anyString(), anyString());
     }
 
     @Test
@@ -89,7 +83,8 @@ class RepairRequestReadyForMatchingEventHandlerTest {
                 new RepairRequestMatchingSnapshot.ServiceLocation(
                         "Hyderabad", "Telangana", "500001", "IN"), 1));
         assertThrows(IllegalStateException.class, () -> handler.handle(validEvent()));
-        verify(orchestrationService, never()).evaluateAndPersist(any());
+        verify(orchestrationService, never()).evaluate(any());
+        verify(persistenceService, never()).persist(any(), any(), anyString(), anyString());
     }
 
     private RepairRequestReadyForMatchingEvent validEvent() {

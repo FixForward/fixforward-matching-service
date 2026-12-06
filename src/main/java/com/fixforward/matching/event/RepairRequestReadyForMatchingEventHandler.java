@@ -1,42 +1,41 @@
 package com.fixforward.matching.event;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 
 import com.fixforward.matching.client.RepairRequestMatchingSnapshot;
 import com.fixforward.matching.client.RepairRequestMatchingSnapshotClient;
 import com.fixforward.matching.domain.MatchingEngine;
-import com.fixforward.matching.entity.MatchingEventInboxEntity;
 import com.fixforward.matching.repository.MatchingEventInboxRepository;
 import com.fixforward.matching.service.MatchingOrchestrationService;
+import com.fixforward.matching.service.MatchingPersistenceService;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.support.converter.MessageConverter;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-/** Validates readiness events and runs the provider matching workflow exactly once per event ID. */
+/** Validates readiness events, performs remote reads, then persists atomically. */
 @Service
 public class RepairRequestReadyForMatchingEventHandler {
 
     private final MatchingEventInboxRepository inboxRepository;
     private final RepairRequestMatchingSnapshotClient snapshotClient;
     private final MatchingOrchestrationService orchestrationService;
+    private final MatchingPersistenceService persistenceService;
     private final MessageConverter messageConverter;
 
     public RepairRequestReadyForMatchingEventHandler(
             MatchingEventInboxRepository inboxRepository,
             RepairRequestMatchingSnapshotClient snapshotClient,
             MatchingOrchestrationService orchestrationService,
+            MatchingPersistenceService persistenceService,
             MessageConverter matchingRabbitMessageConverter) {
         this.inboxRepository = inboxRepository;
         this.snapshotClient = snapshotClient;
         this.orchestrationService = orchestrationService;
+        this.persistenceService = persistenceService;
         this.messageConverter = matchingRabbitMessageConverter;
     }
 
-    @Transactional
     public void handle(RepairRequestReadyForMatchingEvent event) {
         validateEnvelope(event);
         if (inboxRepository.existsById(event.eventId())) return;
@@ -48,19 +47,16 @@ public class RepairRequestReadyForMatchingEventHandler {
                     "Readiness event identifiers do not match the authoritative Repair Request snapshot.");
         }
 
-        MatchingEngine.Evaluation evaluation = orchestrationService.evaluateAndPersist(snapshot);
-        Message serializedSnapshot = messageConverter.toMessage(snapshot, new MessageProperties());
-        String snapshotJson = new String(serializedSnapshot.getBody(), StandardCharsets.UTF_8);
+        // Both HTTP calls and deterministic evaluation complete before opening the persistence transaction.
+        MatchingEngine.Evaluation evaluation = orchestrationService.evaluate(snapshot);
+        String snapshotJson = serialize(snapshot);
+        String resultJson = serialize(evaluation);
+        persistenceService.persist(event, evaluation, snapshotJson, resultJson);
+    }
 
-        MatchingEventInboxEntity inboxEntry = new MatchingEventInboxEntity(
-                event.eventId(), event.eventType(), event.schemaVersion(), event.occurredAt(),
-                event.repairRequestId(), event.assessmentId(), evaluation.outcome(),
-                snapshotJson, Instant.now(), Instant.now());
-        try {
-            inboxRepository.saveAndFlush(inboxEntry);
-        } catch (DataIntegrityViolationException duplicateDeliveryRace) {
-            throw duplicateDeliveryRace;
-        }
+    private String serialize(Object value) {
+        Message serialized = messageConverter.toMessage(value, new MessageProperties());
+        return new String(serialized.getBody(), StandardCharsets.UTF_8);
     }
 
     private void validateEnvelope(RepairRequestReadyForMatchingEvent event) {

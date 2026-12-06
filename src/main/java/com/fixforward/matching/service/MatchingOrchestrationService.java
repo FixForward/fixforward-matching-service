@@ -1,6 +1,5 @@
 package com.fixforward.matching.service;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 
@@ -8,35 +7,25 @@ import com.fixforward.matching.client.ProviderMatchingSnapshot;
 import com.fixforward.matching.client.ProviderMatchingSnapshotClient;
 import com.fixforward.matching.client.RepairRequestMatchingSnapshot;
 import com.fixforward.matching.domain.MatchingEngine;
-import com.fixforward.matching.entity.MatchingResultEntity;
-import com.fixforward.matching.repository.MatchingResultRepository;
-import org.springframework.amqp.core.Message;
-import org.springframework.amqp.core.MessageProperties;
-import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-/** Coordinates provider discovery, deterministic evaluation and result persistence. */
+/**
+ * Performs remote provider discovery and deterministic evaluation.
+ * Persistence is deliberately delegated so no database transaction spans HTTP calls.
+ */
 @Service
 public class MatchingOrchestrationService {
     private final ProviderMatchingSnapshotClient providerClient;
     private final MatchingEngine matchingEngine;
-    private final MatchingResultRepository resultRepository;
-    private final MessageConverter messageConverter;
 
     public MatchingOrchestrationService(
             ProviderMatchingSnapshotClient providerClient,
-            MatchingEngine matchingEngine,
-            MatchingResultRepository resultRepository,
-            MessageConverter matchingRabbitMessageConverter) {
+            MatchingEngine matchingEngine) {
         this.providerClient = providerClient;
         this.matchingEngine = matchingEngine;
-        this.resultRepository = resultRepository;
-        this.messageConverter = matchingRabbitMessageConverter;
     }
 
-    @Transactional
-    public MatchingEngine.Evaluation evaluateAndPersist(RepairRequestMatchingSnapshot request) {
+    public MatchingEngine.Evaluation evaluate(RepairRequestMatchingSnapshot request) {
         Instant availableAt = Instant.now();
         List<ProviderMatchingSnapshot> providerSnapshots = providerClient.getCandidates(
                 request.productCategoryId(), request.serviceLocation().city(),
@@ -50,18 +39,7 @@ public class MatchingOrchestrationService {
                         request.serviceLocation().city(), request.serviceLocation().state(),
                         request.serviceLocation().postalCode()));
 
-        MatchingEngine.Evaluation evaluation = matchingEngine.evaluate(requestSnapshot, providers);
-        Message serializedEvaluation = messageConverter.toMessage(evaluation, new MessageProperties());
-        String resultJson = new String(serializedEvaluation.getBody(), StandardCharsets.UTF_8);
-
-        MatchingResultEntity result = resultRepository.findByRepairRequestId(request.repairRequestId())
-                .orElseGet(() -> new MatchingResultEntity(request.repairRequestId(),
-                        request.assessmentId(), evaluation.outcome(),
-                        evaluation.rankingVersion(), resultJson));
-        result.replaceEvaluation(request.assessmentId(), evaluation.outcome(),
-                evaluation.rankingVersion(), resultJson);
-        resultRepository.save(result);
-        return evaluation;
+        return matchingEngine.evaluate(requestSnapshot, providers);
     }
 
     private MatchingEngine.ProviderSnapshot toDomain(ProviderMatchingSnapshot provider) {
