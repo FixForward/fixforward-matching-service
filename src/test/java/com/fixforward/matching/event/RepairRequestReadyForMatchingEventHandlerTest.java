@@ -52,7 +52,7 @@ class RepairRequestReadyForMatchingEventHandlerTest {
         handler.handle(event);
 
         verify(orchestrationService).evaluate(snapshot);
-        verify(persistenceService).persist(eq(event), any(MatchingEngine.Evaluation.class),
+        verify(persistenceService).persist(eq(event), any(MatchingEngine.Evaluation.class), any(UUID.class),
                 contains("READY_FOR_MATCHING"), contains("MATCHED"));
     }
 
@@ -62,7 +62,7 @@ class RepairRequestReadyForMatchingEventHandlerTest {
         handler.handle(validEvent());
         verify(snapshotClient, never()).getSnapshot(any());
         verify(orchestrationService, never()).evaluate(any());
-        verify(persistenceService, never()).persist(any(), any(), anyString(), anyString());
+        verify(persistenceService, never()).persist(any(), any(), any(), anyString(), anyString());
     }
 
     @Test
@@ -78,7 +78,7 @@ class RepairRequestReadyForMatchingEventHandlerTest {
     void rejectsSnapshotFromDifferentAssessment() {
         when(inboxRepository.existsById(eventId)).thenReturn(false);
         when(snapshotClient.getSnapshot(requestId)).thenReturn(new RepairRequestMatchingSnapshot(
-                requestId, "READY_FOR_MATCHING", UUID.randomUUID(),
+                requestId, UUID.randomUUID(), "READY_FOR_MATCHING", UUID.randomUUID(),
                 UUID.randomUUID(), UUID.randomUUID(), "PLUMBING", List.of("pump repair"),
                 new RepairRequestMatchingSnapshot.ServiceLocation(
                         "Hyderabad", "Telangana", "500001", "IN"), 1));
@@ -95,7 +95,7 @@ class RepairRequestReadyForMatchingEventHandlerTest {
     }
 
     private RepairRequestMatchingSnapshot snapshot() {
-        return new RepairRequestMatchingSnapshot(requestId, "READY_FOR_MATCHING", assessmentId,
+        return new RepairRequestMatchingSnapshot(requestId, UUID.fromString("60000000-0000-0000-0000-000000000006"), "READY_FOR_MATCHING", assessmentId,
                 UUID.fromString("40000000-0000-0000-0000-000000000004"),
                 UUID.fromString("50000000-0000-0000-0000-000000000005"),
                 "PLUMBING", List.of("pump repair"),
