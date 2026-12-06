@@ -16,6 +16,10 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:guest}
     password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        acknowledge-mode: auto
+        default-requeue-rejected: false
   security:
     oauth2:
       client:
@@ -40,13 +44,15 @@ server:
 matching:
   events:
     exchange: ${MATCHING_EVENTS_EXCHANGE:fixforward.events}
+    dead-letter-exchange: ${MATCHING_EVENTS_DLX:fixforward.events.dlx}
     queue: ${MATCHING_READY_QUEUE:matching.repair-request-ready.v1}
+    dead-letter-queue: ${MATCHING_READY_DLQ:matching.repair-request-ready.dlq}
     routing-key: repair-request.ready-for-matching.v1
+    dead-letter-routing-key: matching.repair-request-ready.dead
   clients:
     repair-request:
       base-url: ${REPAIR_REQUEST_SERVICE_URL:http://localhost:8082}
     provider:
       base-url: ${PROVIDER_SERVICE_URL:http://localhost:8083}
-
     oauth2:
       registration-id: ${MATCHING_OAUTH2_REGISTRATION_ID:matching-service}

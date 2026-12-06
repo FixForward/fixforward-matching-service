@@ -84,29 +84,16 @@ Provider Service owns all fields in this response. A provider is never considere
 
 Breaking payload changes require a new event schema version/routing key and a new internal API version. Unknown schema versions are rejected and dead-lettered; they are not silently interpreted.
 
+## 6. Snapshot client implementation
 
-## 6. Matching Service snapshot client implementation
+The Matching Service uses `HttpRepairRequestMatchingSnapshotClient` to call the endpoint above. The readiness event is only a trigger; authoritative facts are read from Repair Request Service. The client validates the request ID, `READY_FOR_MATCHING` state, required matching facts and snapshot version. It obtains a service access token through the configured OAuth2 client-credentials registration; credentials and token URI are environment-supplied.
 
-The Matching Service uses `HttpRepairRequestMatchingSnapshotClient` to call the endpoint above. The readiness event is only a trigger; the returned snapshot is the source of truth.
+## 7. Readiness consumer and durable inbox
 
-Configuration is supplied through environment variables:
+- Matching consumes `RepairRequestReadyForMatching` from the existing `fixforward.events` topic exchange using routing key `repair-request.ready-for-matching.v1`.
+- Queue: `matching.repair-request-ready.v1`; dead-letter exchange: `fixforward.events.dlx`; dead-letter queue: `matching.repair-request-ready.dlq`; dead-letter routing key: `matching.repair-request-ready.dead`.
+- The consumer rejects null/invalid required envelope fields, wrong event types and unknown schema versions. The event is never treated as the source of matching facts.
+- The handler checks `matching_event_inbox.event_id` before making the upstream call. It fetches the authoritative snapshot and persists the event plus snapshot JSON with status `SNAPSHOT_VALIDATED`. A repeated event ID is acknowledged without repeating the snapshot read.
+- A transient upstream error is allowed to escape the listener and is retried a bounded number of times. After retry exhaustion, RabbitMQ dead-letters the message. Contract/state 4xx failures are not retried by the HTTP client; invalid messages are dead-lettered.
+- This consumer slice stops after durable snapshot validation. Provider discovery, ranking, matching result persistence and API exposure remain separate orchestration work; the inbox status must not be interpreted as a completed match.
 
-| Variable | Purpose |
-|---|---|
-| `REPAIR_REQUEST_SERVICE_URL` | Repair Request Service base URL |
-| `MATCHING_OAUTH2_REGISTRATION_ID` | Spring OAuth2 client registration (default `matching-service`) |
-| `MATCHING_OAUTH2_CLIENT_ID` | Service client ID |
-| `MATCHING_OAUTH2_CLIENT_SECRET` | Service client secret |
-| `OAUTH2_TOKEN_URI` | Approved OAuth2 token endpoint |
-
-The registration requests the `matching.read` scope using the OAuth2 client-credentials grant. No end-user JWT is forwarded and no token or secret is stored in source control.
-
-The client validates the returned repair-request ID, `READY_FOR_MATCHING` state, required identifiers, category, fault category, required skills, service location and snapshot version before returning the snapshot to orchestration.
-
-Error handling:
-- 404 and 409 are retained as non-retryable upstream state/contract responses.
-- 429 and 5xx responses are classified as retryable.
-- Connection failures and unreadable upstream responses are represented as retryable 503 failures.
-- A mismatched repair-request ID or invalid/incomplete snapshot is rejected as a 502/409 contract failure.
-
-This implements the authenticated HTTP client slice of R3.4. RabbitMQ event consumption, event inbox/idempotency, orchestration and end-to-end authentication remain separate R3.4 work and are not claimed complete by this change.
