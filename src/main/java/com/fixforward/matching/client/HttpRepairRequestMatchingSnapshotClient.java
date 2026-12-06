@@ -76,7 +76,8 @@ public class HttpRepairRequestMatchingSnapshotClient
                     "Repair request is not READY_FOR_MATCHING.");
         }
 
-        if (snapshot.assessmentId() == null
+        if (snapshot.customerId() == null
+                || snapshot.assessmentId() == null
                 || snapshot.productId() == null
                 || snapshot.productCategoryId() == null
                 || snapshot.faultCategory() == null
