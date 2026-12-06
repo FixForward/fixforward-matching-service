@@ -15,6 +15,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
@@ -79,19 +80,26 @@ class MatchingPostgresConcurrencyTest {
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
 
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
             Future<Integer> first = executor.submit(() ->
                     insertInboxConcurrently(eventId, requestId, assessmentId, ready, start));
             Future<Integer> second = executor.submit(() ->
                     insertInboxConcurrently(eventId, requestId, assessmentId, ready, start));
 
-            ready.await();
+            boolean workersReady = ready.await(30, TimeUnit.SECONDS);
             start.countDown();
-            List<Integer> outcomes = List.of(first.get(), second.get());
+            assertTrue(workersReady, "Concurrent inbox workers did not become ready within 30 seconds");
+            List<Integer> outcomes = List.of(
+                    first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS));
 
             assertEquals(1, outcomes.stream().mapToInt(Integer::intValue).sum(),
                     "Only one delivery may insert the event marker");
             assertEquals(1, count("SELECT COUNT(*) FROM matching_event_inbox"));
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+            executor.awaitTermination(10, TimeUnit.SECONDS);
         }
     }
 
@@ -103,7 +111,8 @@ class MatchingPostgresConcurrencyTest {
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
 
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
             Future<?> first = executor.submit(() -> {
                 upsertResultConcurrently(requestId, firstAssessment, "MATCHED", ready, start);
                 return null;
@@ -114,10 +123,11 @@ class MatchingPostgresConcurrencyTest {
                 return null;
             });
 
-            ready.await();
+            boolean workersReady = ready.await(30, TimeUnit.SECONDS);
             start.countDown();
-            first.get();
-            second.get();
+            assertTrue(workersReady, "Concurrent upsert workers did not become ready within 30 seconds");
+            first.get(30, TimeUnit.SECONDS);
+            second.get(30, TimeUnit.SECONDS);
 
             assertEquals(1, count("SELECT COUNT(*) FROM matching_results"));
             try (Connection connection = connection();
@@ -135,6 +145,10 @@ class MatchingPostgresConcurrencyTest {
                     assertTrue(!result.next(), "The unique repair-request row must not duplicate");
                 }
             }
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+            executor.awaitTermination(10, TimeUnit.SECONDS);
         }
     }
 
