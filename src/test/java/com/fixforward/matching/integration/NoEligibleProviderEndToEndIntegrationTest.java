@@ -181,7 +181,7 @@ class NoEligibleProviderEndToEndIntegrationTest {
                 "SELECT COUNT(*) FROM matching_event_inbox WHERE event_id = ?",
                 Integer.class, eventId));
 
-        verify(repairRequestSnapshotClient, timeout(10_000).times(1)).getSnapshot(requestId);
+        verify(repairRequestSnapshotClient, timeout(10_000).times(3)).getSnapshot(requestId);
         verify(providerSnapshotClient, timeout(10_000).times(3)).getCandidates(
                 eq(categoryId), eq("Hyderabad"), eq("Telangana"), eq("500001"), any());
 
