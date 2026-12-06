@@ -26,7 +26,7 @@ The endpoint is protected by `SCOPE_matching.read`. Provider Service remains aut
 ## 4. Service identity and retries
 - OAuth2 client credentials; no customer JWT forwarding or static shared token.
 - Matching uses environment-supplied client ID/secret and token URI, requesting `matching.read` for both upstream APIs.
-- Upstream JWTs must carry `SCOPE_matching.read` and be signed by the configured trusted key. Provider Service's current checked-in decoder uses HS256 and does not configure an issuer validator; issuer validation must be aligned with the approved token issuer before production.
+- Both Provider Service and Repair Request Service validate Identity-issued RS256 JWTs using the Identity JWKS endpoint. Each resource server validates the configured issuer, the `fixforward-internal-services` audience, token validity/expiry, and the `matching.read` scope before allowing its internal matching endpoint. Customer HS256 JWTs are a separate authentication flow and are not accepted as machine credentials.
 - TLS is required outside local development.
 - Retry only transient 5xx, 429 and connection failures with bounded attempts. Never retry 4xx or invalid event envelopes.
 - Secrets remain in environment/secret-manager configuration.
