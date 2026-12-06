@@ -84,7 +84,7 @@ class RepairRequestReadyForMatchingEventHandlerTest {
                         "Hyderabad", "Telangana", "500001", "IN"), 1));
         assertThrows(IllegalStateException.class, () -> handler.handle(validEvent()));
         verify(orchestrationService, never()).evaluate(any());
-        verify(persistenceService, never()).persist(any(), any(), anyString(), anyString());
+        verify(persistenceService, never()).persist(any(), any(), any(), anyString(), anyString());
     }
 
     private RepairRequestReadyForMatchingEvent validEvent() {
