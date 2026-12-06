@@ -7,6 +7,10 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.nio.charset.StandardCharsets;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
@@ -25,13 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -96,8 +94,7 @@ class NoEligibleProviderEndToEndIntegrationTest {
     @Autowired
     JdbcTemplate jdbcTemplate;
 
-    @Autowired
-    TestRestTemplate restTemplate;
+    private final HttpClient httpClient = HttpClient.newHttpClient();
 
     @LocalServerPort
     int port;
@@ -133,7 +130,7 @@ class NoEligibleProviderEndToEndIntegrationTest {
         when(providerSnapshotClient.getCandidates(
                 eq(categoryId), eq("Hyderabad"), eq("Telangana"), eq("500001"), any()))
                 .thenThrow(new ProviderSnapshotException(
-                        HttpStatus.SERVICE_UNAVAILABLE, "simulated temporary provider outage"))
+                        org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "simulated temporary provider outage"))
                 .thenThrow(new ProviderSnapshotException(
                         HttpStatus.SERVICE_UNAVAILABLE, "simulated temporary provider outage"))
                 .thenReturn(List.of());
@@ -161,24 +158,14 @@ class NoEligibleProviderEndToEndIntegrationTest {
         verify(providerSnapshotClient, timeout(10_000).times(3)).getCandidates(
                 eq(categoryId), eq("Hyderabad"), eq("Telangana"), eq("500001"), any());
 
-        HttpHeaders ownerHeaders = new HttpHeaders();
-        ownerHeaders.setBearerAuth(customerToken(customerId));
-        ResponseEntity<String> ownerResponse = restTemplate.exchange(
-                "http://localhost:" + port + "/api/v1/matching/repair-requests/" + requestId,
-                HttpMethod.GET, new HttpEntity<>(ownerHeaders), String.class);
-
-        assertEquals(HttpStatus.OK, ownerResponse.getStatusCode());
-        assertNotNull(ownerResponse.getBody());
-        assertTrue(ownerResponse.getBody().contains("NO_ELIGIBLE_PROVIDERS"));
+        HttpResponse<String> ownerResponse = getMatchingResult(requestId, customerId);
+        assertEquals(200, ownerResponse.statusCode());
+        assertNotNull(ownerResponse.body());
+        assertTrue(ownerResponse.body().contains("NO_ELIGIBLE_PROVIDERS"));
 
         UUID differentCustomer = UUID.randomUUID();
-        HttpHeaders otherHeaders = new HttpHeaders();
-        otherHeaders.setBearerAuth(customerToken(differentCustomer));
-        ResponseEntity<String> otherResponse = restTemplate.exchange(
-                "http://localhost:" + port + "/api/v1/matching/repair-requests/" + requestId,
-                HttpMethod.GET, new HttpEntity<>(otherHeaders), String.class);
-
-        assertEquals(HttpStatus.NOT_FOUND, otherResponse.getStatusCode());
+        HttpResponse<String> otherResponse = getMatchingResult(requestId, differentCustomer);
+        assertEquals(404, otherResponse.statusCode());
 
         // A sequential duplicate delivery must be acknowledged without re-running upstream calls.
         rabbitTemplate.convertAndSend(EXCHANGE, ROUTING_KEY, event);
@@ -221,6 +208,16 @@ class NoEligibleProviderEndToEndIntegrationTest {
             Thread.sleep(200);
         }
         throw new AssertionError("Matching result was not persisted within 20 seconds");
+    }
+
+    private HttpResponse<String> getMatchingResult(UUID requestId, UUID customerId) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port
+                        + "/api/v1/matching/repair-requests/" + requestId))
+                .header("Authorization", "Bearer " + customerToken(customerId))
+                .GET()
+                .build();
+        return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     private String customerToken(UUID customerId) throws Exception {
