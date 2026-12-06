@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: fixforward-matching-service
+  datasource:
+    url: ${MATCHING_DB_URL:jdbc:postgresql://localhost:5432/matching_db}
+    username: ${MATCHING_DB_USERNAME:matching_user}
+    password: ${MATCHING_DB_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+server:
+  port: ${SERVER_PORT:8080}
+matching:
+  events:
+    exchange: ${MATCHING_EVENTS_EXCHANGE:fixforward.events}
+    queue: ${MATCHING_READY_QUEUE:matching.repair-request-ready.v1}
+    routing-key: repair-request.ready-for-matching.v1
+  clients:
+    repair-request:
+      base-url: ${REPAIR_REQUEST_SERVICE_URL:http://localhost:8082}
+    provider:
+      base-url: ${PROVIDER_SERVICE_URL:http://localhost:8083}
