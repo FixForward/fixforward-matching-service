@@ -11,7 +11,7 @@ Spring Boot 4 / Java 21 service responsible for provider and technician eligibil
 - Expose authenticated matching result APIs.
 
 ## Local configuration
-Set `MATCHING_DB_URL`, `MATCHING_DB_USERNAME`, `MATCHING_DB_PASSWORD`, `RABBITMQ_HOST`, `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD`, `REPAIR_REQUEST_SERVICE_URL`, `PROVIDER_SERVICE_URL`, `OAUTH2_ISSUER_URI` and the OAuth2 client credentials described in `docs/INTEGRATION_CONTRACTS.md`. Never commit credentials.
+Set `MATCHING_DB_URL`, `MATCHING_DB_USERNAME`, `MATCHING_DB_PASSWORD`, `RABBITMQ_HOST`, `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD`, `REPAIR_REQUEST_SERVICE_URL`, `PROVIDER_SERVICE_URL`, `OAUTH2_TOKEN_URI`, `MATCHING_OAUTH2_CLIENT_ID`, `MATCHING_OAUTH2_CLIENT_SECRET` and the OAuth2 client credentials described in `docs/INTEGRATION_CONTRACTS.md`. Never commit credentials.
 
 ## Contracts and rules
 - [Cross-service contracts](docs/INTEGRATION_CONTRACTS.md)
@@ -19,7 +19,7 @@ Set `MATCHING_DB_URL`, `MATCHING_DB_USERNAME`, `MATCHING_DB_PASSWORD`, `RABBITMQ
 
 ## Service-to-service configuration
 
-The Repair Request snapshot client uses OAuth2 client credentials. Configure these environment variables before enabling cross-service calls:
+The Repair Request snapshot client and Provider Service matching client use the same OAuth2 client-credentials registration. Configure these environment variables before enabling cross-service calls:
 
 - `REPAIR_REQUEST_SERVICE_URL`
 - `MATCHING_OAUTH2_CLIENT_ID`
