@@ -9,6 +9,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -172,13 +173,13 @@ class MatchingPostgresConcurrencyTest {
         statement.setObject(1, eventId);
         statement.setString(2, "RepairRequestReadyForMatching");
         statement.setInt(3, 1);
-        statement.setObject(4, now);
+        statement.setObject(4, now.atOffset(ZoneOffset.UTC));
         statement.setObject(5, requestId);
         statement.setObject(6, assessmentId);
         statement.setString(7, "SNAPSHOT_VALIDATED");
         statement.setString(8, "{\"snapshot\":true}");
-        statement.setObject(9, now);
-        statement.setObject(10, now);
+        statement.setObject(9, now.atOffset(ZoneOffset.UTC));
+        statement.setObject(10, now.atOffset(ZoneOffset.UTC));
     }
 
     private void bindResult(PreparedStatement statement, UUID requestId,
