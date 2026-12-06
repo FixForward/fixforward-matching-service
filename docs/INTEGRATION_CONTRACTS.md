@@ -21,7 +21,7 @@ The endpoint is protected by `SCOPE_matching.read`. Provider Service remains aut
 ## 3. Service identity and retries
 - OAuth2 client credentials; no customer JWT forwarding or static shared token.
 - Matching uses environment-supplied client ID/secret and token URI, requesting `matching.read` for both upstream APIs.
-- Upstream JWT validation requires signature, issuer, expiry and `SCOPE_matching.read`.
+- Upstream JWTs must carry `SCOPE_matching.read` and be signed by the configured trusted key. Provider Service's current checked-in decoder uses HS256 and does not configure an issuer validator; issuer validation must be aligned with the approved token issuer before production.
 - TLS is required outside local development.
 - Retry only transient 5xx, 429 and connection failures with bounded attempts. Never retry 4xx or invalid event envelopes.
 - Secrets remain in environment/secret-manager configuration.
@@ -42,4 +42,4 @@ The endpoint is protected by `SCOPE_matching.read`. Provider Service remains aut
 - Breaking event/API changes require a new schema version/routing key/API version. Unknown event versions are dead-lettered.
 
 ## 6. Runtime limitations
-The code-level persistence design is race-safe through PostgreSQL conflict handling, but concurrent-delivery behaviour still requires verification against a real PostgreSQL instance. Provider and Repair Request live OAuth2 calls, RabbitMQ delivery, PostgreSQL migration execution and end-to-end workflow verification remain runtime integration tests; CI unit tests do not establish those runtime checks. The approved OAuth2 token issuer/client-credentials flow must also be configured and verified before production service-to-service authentication is considered complete.
+The code-level persistence design is race-safe through PostgreSQL conflict handling, but concurrent-delivery behaviour still requires verification against a real PostgreSQL instance. Provider and Repair Request live OAuth2 calls, RabbitMQ delivery, PostgreSQL migration execution and end-to-end workflow verification remain runtime integration tests; CI unit tests do not establish those runtime checks. The checked-in Identity Service currently issues user-login JWTs and does not expose a client-credentials token endpoint. An approved OAuth2 issuer must therefore be selected/configured, and its issuer/signing-key validation must be aligned across both upstream resource servers before production service-to-service authentication is considered complete.
