@@ -3,110 +3,48 @@
 This document is the versioned implementation contract for J2.4, J2.7 and J2.9. No service may query another service's database.
 
 ## 1. Repair Request -> Matching
-
-### Trigger
-Keep the existing RabbitMQ event unchanged for compatibility:
+The existing RabbitMQ event remains unchanged:
 - Exchange: `fixforward.events` (topic)
 - Routing key: `repair-request.ready-for-matching.v1`
 - Event type: `RepairRequestReadyForMatching`
 - Schema version: `1`
 - Required fields: `eventId`, `eventType`, `schemaVersion`, `occurredAt`, `repairRequestId`, `assessmentId`
 
-The event is a notification, not the source of matching facts. The consumer must retrieve the current request state before matching.
+The event is a trigger only. Matching retrieves `GET /internal/v1/repair-requests/{repairRequestId}/matching-snapshot` using OAuth2 scope `matching.read`. The endpoint returns 404 if absent and 409 if not READY_FOR_MATCHING. Its response supplies `customerId` (the persisted owner), product category, required skills and the captured service location. Matching persists that owner alongside the result; it never accepts an owner ID from a customer request.
 
-### Authoritative read endpoint
-`GET /internal/v1/repair-requests/{repairRequestId}/matching-snapshot`
+## 2. Customer -> Matching result retrieval
+`GET /api/v1/matching/repair-requests/{repairRequestId}` requires a verified Identity Service JWT with `ROLE_CUSTOMER` and a UUID `userId` claim. Matching validates the HS256 signature using the same Base64-encoded `JWT_SECRET` as Identity Service. It queries by both `repair_request_id` and `customer_id`; missing results and results owned by another customer both return 404 to avoid disclosing another customer's repair request. The result response contains the outcome, ranking version, evaluation timestamp and parsed result payload, but not internal event inbox data.
 
-OAuth2 resource-server JWT required; caller must have scope `matching.read`. Return 404 if absent, 409 if not READY_FOR_MATCHING, and never return a snapshot for PENDING, RETRYING or FAILED requests.
+The owner is sourced only from `customerId` in the authenticated internal Repair Request snapshot. Customer JWTs are not forwarded to upstream service-to-service calls; the existing OAuth2 client-credentials flow remains separate.
 
-Response:
-```json
-{
-  "repairRequestId":"uuid",
-  "status":"READY_FOR_MATCHING",
-  "assessmentId":"uuid",
-  "productId":"uuid",
-  "productCategoryId":"uuid",
-  "faultCategory":"string",
-  "requiredSkills":["string"],
-  "serviceLocation":{"city":"string","state":"string","postalCode":"string","country":"IN"},
-  "snapshotVersion":1
-}
-```
-The Repair Request service owns request status, fault category, required skills and the service location captured for this request. Product Service remains authoritative for product category; Repair Request must resolve and snapshot it before returning this endpoint. Do not infer customer location from provider address.
-
-## 2. Matching -> Provider
-
-### Authoritative read endpoint
+## 3. Matching -> Provider
+Matching calls the Provider Service's existing endpoint:
 `GET /internal/v1/matching/providers?productCategoryId={uuid}&city={city}&state={state}&postalCode={postalCode}&availableAt={ISO-8601}`
 
-OAuth2 resource-server JWT required; caller must have scope `matching.read`. This endpoint is read-only and must not be protected by provider-owner/admin roles. It is only for service identities.
+The endpoint is protected by `SCOPE_matching.read`. Provider Service remains authoritative for provider verification, category support, service areas, technician skills and availability. Matching never reads Provider Service tables. Feedback is nullable and is treated as unavailable when no authoritative source exists.
 
-Response is a stable array of provider snapshots:
-```json
-[{
-  "providerId":"uuid",
-  "providerName":"string",
-  "active":true,
-  "verificationStatus":"VERIFIED",
-  "supportedProductCategoryIds":["uuid"],
-  "serviceAreas":[{"city":"string","state":"string","postalCode":"string|null"}],
-  "technicians":[{
-    "technicianId":"uuid",
-    "active":true,
-    "skills":[{"name":"string","expertiseLevel":"BEGINNER|INTERMEDIATE|ADVANCED|EXPERT","yearsExperience":0}],
-    "available":true,
-    "availabilityCheckedAt":"ISO-8601"
-  }],
-  "feedback":{"averageRating":0.0,"reviewCount":0}
-}]
-```
-Provider Service owns all fields in this response. A provider is never considered verified based on client-supplied data. If feedback has no authoritative source yet, return null (not a fabricated rating) and ranking must treat it as unavailable.
+## 4. Service identity and retries
+- OAuth2 client credentials; no customer JWT forwarding or static shared token.
+- Matching uses environment-supplied client ID/secret and token URI, requesting `matching.read` for both upstream APIs.
+- Upstream JWTs must carry `SCOPE_matching.read` and be signed by the configured trusted key. Provider Service's current checked-in decoder uses HS256 and does not configure an issuer validator; issuer validation must be aligned with the approved token issuer before production.
+- TLS is required outside local development.
+- Retry only transient 5xx, 429 and connection failures with bounded attempts. Never retry 4xx or invalid event envelopes.
+- Secrets remain in environment/secret-manager configuration.
 
-## 3. Service identity and transport security
+## 5. Matching evaluation and persistence
+- The event's repair-request and assessment IDs must match the authoritative snapshot.
+- Matching queries providers using product category, city, state, postal code and the current evaluation instant.
+- The deterministic `MatchingEngine` filters active/verified providers, supported category, active service area, active and available technicians, and technicians holding every required skill.
+- Ranking uses minimum matched-skill expertise, total years of experience, exact-postal match and optional feedback tie-breakers.
+- Outcome is `MATCHED` or `NO_ELIGIBLE_PROVIDERS`.
+- One logical row per repair request is maintained in `matching_results`, including the authoritative `customer_id` owner; a PostgreSQL `INSERT ... ON CONFLICT` upsert safely serializes concurrent first-result writes. Later assessment events update the same row.
+- Network calls and evaluation complete before the persistence transaction starts. The inbox marker and matching result are committed in one short database transaction.
 
-- OAuth2 client-credentials flow; no end-user JWT forwarding and no static shared token.
-- Matching Service client registration uses environment-supplied client ID/secret and the configured token URI.
-- Both upstream resource servers validate JWT signature, issuer and expiry and require `SCOPE_matching.read`.
-- TLS is mandatory outside local development.
-- HTTP connect timeout: 2 seconds; response timeout: 5 seconds; no unbounded retries. Retry only transient 5xx/connection failures with a small bounded policy; never retry 4xx.
-- Secrets are environment/secret-manager values only.
+## 6. Event inbox and versioning
+- Queue: `matching.repair-request-ready.v1`; exchange: `fixforward.events`; routing key: `repair-request.ready-for-matching.v1`.
+- Dead-letter exchange: `fixforward.events.dlx`; dead-letter queue: `matching.repair-request-ready.dlq`; routing key: `matching.repair-request-ready.dead`.
+- Inbox insertion uses PostgreSQL `ON CONFLICT DO NOTHING`; concurrent duplicate event IDs become a no-op and do not overwrite the result.
+- Breaking event/API changes require a new schema version/routing key/API version. Unknown event versions are dead-lettered.
 
-## 4. Matching API
-
-- `GET /api/v1/matches/{repairRequestId}` returns the persisted result.
-- `GET /api/v1/matches/{repairRequestId}/providers` returns ranked eligible providers.
-- The API is authenticated; customers may read only their own repair request's results through propagated user authorization at the API boundary. Internal service access uses `matching.read`.
-- Outcome enum: `MATCHED`, `NO_ELIGIBLE_PROVIDERS`, `RETRY_PENDING`, `FAILED`.
-- One logical result per repair request. A unique database constraint on `repair_request_id` plus event inbox uniqueness on `event_id` provides idempotency. Reprocessing a later assessment version updates the same logical result with a new version.
-
-## 5. Versioning
-
-Breaking payload changes require a new event schema version/routing key and a new internal API version. Unknown schema versions are rejected and dead-lettered; they are not silently interpreted.
-
-
-## 6. Matching Service snapshot client implementation
-
-The Matching Service uses `HttpRepairRequestMatchingSnapshotClient` to call the endpoint above. The readiness event is only a trigger; the returned snapshot is the source of truth.
-
-Configuration is supplied through environment variables:
-
-| Variable | Purpose |
-|---|---|
-| `REPAIR_REQUEST_SERVICE_URL` | Repair Request Service base URL |
-| `MATCHING_OAUTH2_REGISTRATION_ID` | Spring OAuth2 client registration (default `matching-service`) |
-| `MATCHING_OAUTH2_CLIENT_ID` | Service client ID |
-| `MATCHING_OAUTH2_CLIENT_SECRET` | Service client secret |
-| `OAUTH2_TOKEN_URI` | Approved OAuth2 token endpoint |
-
-The registration requests the `matching.read` scope using the OAuth2 client-credentials grant. No end-user JWT is forwarded and no token or secret is stored in source control.
-
-The client validates the returned repair-request ID, `READY_FOR_MATCHING` state, required identifiers, category, fault category, required skills, service location and snapshot version before returning the snapshot to orchestration.
-
-Error handling:
-- 404 and 409 are retained as non-retryable upstream state/contract responses.
-- 429 and 5xx responses are classified as retryable.
-- Connection failures and unreadable upstream responses are represented as retryable 503 failures.
-- A mismatched repair-request ID or invalid/incomplete snapshot is rejected as a 502/409 contract failure.
-
-This implements the authenticated HTTP client slice of R3.4. RabbitMQ event consumption, event inbox/idempotency, orchestration and end-to-end authentication remain separate R3.4 work and are not claimed complete by this change.
+## 7. Runtime limitations
+The code-level persistence design is race-safe through PostgreSQL conflict handling, but concurrent-delivery behaviour still requires verification against a real PostgreSQL instance. Provider and Repair Request live OAuth2 calls, RabbitMQ delivery, PostgreSQL migration execution and end-to-end workflow verification remain runtime integration tests; CI unit tests do not establish those runtime checks. The checked-in Identity Service currently issues user-login JWTs and does not expose a client-credentials token endpoint. The matching-result customer API uses the Identity JWT secret for inbound signature validation; production must align secret rotation and issuer validation with the approved authentication architecture. An approved OAuth2 issuer must therefore be selected/configured, and its issuer/signing-key validation must be aligned across both upstream resource servers before production service-to-service authentication is considered complete.

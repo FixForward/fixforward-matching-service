@@ -16,6 +16,7 @@ import jakarta.validation.constraints.NotNull;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record RepairRequestMatchingSnapshot(
         @NotNull UUID repairRequestId,
+        @NotNull UUID customerId,
         @NotBlank String status,
         @NotNull UUID assessmentId,
         @NotNull UUID productId,

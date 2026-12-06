@@ -18,6 +18,8 @@ public class MatchingResultEntity {
     private UUID id;
     @Column(name = "repair_request_id", nullable = false, updatable = false)
     private UUID repairRequestId;
+    @Column(name = "customer_id")
+    private UUID customerId;
     @Column(name = "assessment_id", nullable = false)
     private UUID assessmentId;
     @Column(nullable = false, length = 40)
@@ -34,15 +36,21 @@ public class MatchingResultEntity {
                                 int rankingVersion, String resultJson) {
         this.id = UUID.randomUUID();
         this.repairRequestId = repairRequestId;
+        replaceEvaluation(assessmentId, outcome, rankingVersion, resultJson);
+    }
+    public void replaceEvaluation(UUID assessmentId, String outcome,
+                                  int rankingVersion, String resultJson) {
         this.assessmentId = assessmentId;
         this.outcome = outcome;
         this.rankingVersion = rankingVersion;
         this.resultJson = resultJson;
+        this.evaluatedAt = Instant.now();
     }
     @PrePersist
     void onCreate() { if (evaluatedAt == null) evaluatedAt = Instant.now(); }
     public UUID getId() { return id; }
     public UUID getRepairRequestId() { return repairRequestId; }
+    public UUID getCustomerId() { return customerId; }
     public UUID getAssessmentId() { return assessmentId; }
     public String getOutcome() { return outcome; }
     public int getRankingVersion() { return rankingVersion; }

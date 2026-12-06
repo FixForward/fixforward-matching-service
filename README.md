@@ -8,10 +8,16 @@ Spring Boot 4 / Java 21 service responsible for provider and technician eligibil
 - Retrieve provider/technician eligibility data from Provider Service through its matching read API.
 - Apply deterministic backend eligibility and ranking rules (never AI-generated qualifications or availability).
 - Persist one outcome per repair request; repeated readiness events are idempotent.
-- Expose authenticated matching result APIs.
+- Expose customer-authenticated matching result retrieval, scoped to the verified JWT `userId` and the owner ID supplied by Repair Request Service.
 
 ## Local configuration
-Set `MATCHING_DB_URL`, `MATCHING_DB_USERNAME`, `MATCHING_DB_PASSWORD`, `RABBITMQ_HOST`, `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD`, `REPAIR_REQUEST_SERVICE_URL`, `PROVIDER_SERVICE_URL`, `OAUTH2_ISSUER_URI` and the OAuth2 client credentials described in `docs/INTEGRATION_CONTRACTS.md`. Never commit credentials.
+Set `MATCHING_DB_URL`, `MATCHING_DB_USERNAME`, `MATCHING_DB_PASSWORD`, `RABBITMQ_HOST`, `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD`, `REPAIR_REQUEST_SERVICE_URL`, `PROVIDER_SERVICE_URL`, `OAUTH2_TOKEN_URI`, `MATCHING_OAUTH2_CLIENT_ID`, `MATCHING_OAUTH2_CLIENT_SECRET`, `JWT_SECRET` (the same Base64-encoded HS256 secret used by Identity Service), and the OAuth2 client credentials described in `docs/INTEGRATION_CONTRACTS.md`. Never commit credentials.
+
+## Customer matching results
+
+`GET /api/v1/matching/repair-requests/{repairRequestId}` returns the latest persisted outcome only when the verified customer JWT `userId` matches the `customer_id` captured from the authoritative Repair Request matching snapshot. A missing result and a result owned by another customer both return `404 MATCHING_RESULT_NOT_FOUND`. Historical result rows created before the owner migration have a null owner and are intentionally not exposed.
+
+The customer API validates HS256 signatures with `JWT_SECRET` and requires the `ROLE_CUSTOMER` role. This inbound customer authentication is separate from the Matching Service's OAuth2 client-credentials identity used for upstream service calls.
 
 ## Contracts and rules
 - [Cross-service contracts](docs/INTEGRATION_CONTRACTS.md)
@@ -19,7 +25,7 @@ Set `MATCHING_DB_URL`, `MATCHING_DB_USERNAME`, `MATCHING_DB_PASSWORD`, `RABBITMQ
 
 ## Service-to-service configuration
 
-The Repair Request snapshot client uses OAuth2 client credentials. Configure these environment variables before enabling cross-service calls:
+The Repair Request snapshot client and Provider Service matching client use the same OAuth2 client-credentials registration. Configure these environment variables before enabling cross-service calls:
 
 - `REPAIR_REQUEST_SERVICE_URL`
 - `MATCHING_OAUTH2_CLIENT_ID`

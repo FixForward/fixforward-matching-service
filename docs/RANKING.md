@@ -25,5 +25,5 @@ This is lexicographic ordering, not an AI score. Identical inputs always produce
 ## No eligible provider
 A completed evaluation with zero candidates is a successful business outcome: persist `NO_ELIGIBLE_PROVIDERS`, an empty candidate list, the request/assessment identifiers, evaluation timestamp and rule version. Do not return 404 and do not fabricate a fallback provider.
 
-## Known upstream dependency
-Provider Service currently stores provider identity, technician skills, service areas, verification and weekly availability. Product-category capability and authoritative feedback must be exposed by Provider Service before those criteria can be fully enforced. Until then the matcher must fail closed for category eligibility and must not invent feedback.
+## Current upstream data availability
+Provider Service's matching read API exposes supported product-category IDs, and the matching engine enforces category membership as a hard eligibility gate. Provider feedback remains nullable; the ranking engine uses feedback only when an authoritative value is supplied and does not fabricate missing ratings or review counts.
