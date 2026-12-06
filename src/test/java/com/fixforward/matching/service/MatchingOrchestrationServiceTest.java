@@ -62,7 +62,7 @@ class MatchingOrchestrationServiceTest {
     }
 
     private RepairRequestMatchingSnapshot request() {
-        return new RepairRequestMatchingSnapshot(requestId, "READY_FOR_MATCHING",
+        return new RepairRequestMatchingSnapshot(requestId, UUID.randomUUID(), "READY_FOR_MATCHING",
                 assessmentId, UUID.randomUUID(), categoryId, "PLUMBING", List.of("pump repair"),
                 new RepairRequestMatchingSnapshot.ServiceLocation(
                         "Hyderabad", "Telangana", "500001", "IN"), 1);
