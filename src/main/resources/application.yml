@@ -29,7 +29,7 @@ spring:
             scope: matching.read
         provider:
           matching-issuer:
-            token-uri: ${OAUTH2_TOKEN_URI:http://localhost:8080/oauth2/token}
+            token-uri: ${OAUTH2_TOKEN_URI}
 management:
   endpoints:
     web:
