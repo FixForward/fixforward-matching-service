@@ -45,6 +45,7 @@ class HttpRepairRequestMatchingSnapshotClientTest {
                 .andRespond(withSuccess("""
                         {
                           "repairRequestId":"%s",
+                          "customerId":"60000000-0000-0000-0000-000000000006",
                           "status":"READY_FOR_MATCHING",
                           "assessmentId":"20000000-0000-0000-0000-000000000002",
                           "productId":"30000000-0000-0000-0000-000000000003",
@@ -98,6 +99,7 @@ class HttpRepairRequestMatchingSnapshotClientTest {
                 .andRespond(withSuccess("""
                         {
                           "repairRequestId":"%s",
+                          "customerId":"60000000-0000-0000-0000-000000000006",
                           "status":"READY_FOR_MATCHING",
                           "assessmentId":"20000000-0000-0000-0000-000000000002",
                           "productId":"30000000-0000-0000-0000-000000000003",
