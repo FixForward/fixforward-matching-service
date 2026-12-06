@@ -58,7 +58,7 @@ Need "OAUTH2_TEST_STATE" $State
 
 $tokenUri = "$($IdentityBaseUrl.TrimEnd('/'))/oauth2/token"
 $jwksUri = "$($IdentityBaseUrl.TrimEnd('/'))/oauth2/jwks"
-$basic = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("\${clientId}:\${clientSecret}"))
+$basic = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($clientId + ":" + $clientSecret)))
 $tokenResponse = Invoke-WebRequest -Method Post -Uri $tokenUri -Headers @{ Authorization = "Basic $basic" } -ContentType "application/x-www-form-urlencoded" -Body "grant_type=client_credentials&scope=matching.read" -SkipHttpErrorCheck
 CheckStatus $tokenResponse 200 "OAuth2 token issuance"
 $token = ($tokenResponse.Content | ConvertFrom-Json).access_token
@@ -85,7 +85,7 @@ $providerUri = "$($ProviderBaseUrl.TrimEnd('/'))/internal/v1/matching/providers?
 $provider = Invoke-WebRequest -Uri $providerUri -Headers $auth -SkipHttpErrorCheck
 CheckStatus $provider 200 "Provider matching API"
 
-$badBasic = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("\${clientId}:deliberately-invalid-secret"))
+$badBasic = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($clientId + ":deliberately-invalid-secret")))
 $badClient = Invoke-WebRequest -Method Post -Uri $tokenUri -Headers @{ Authorization = "Basic $badBasic" } -ContentType "application/x-www-form-urlencoded" -Body "grant_type=client_credentials&scope=matching.read" -SkipHttpErrorCheck
 CheckStatus $badClient 401 "Invalid client secret rejection"
 
