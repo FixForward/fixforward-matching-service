@@ -104,11 +104,15 @@ class MatchingPostgresConcurrencyTest {
         CountDownLatch start = new CountDownLatch(1);
 
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            Future<?> first = executor.submit(() ->
-                    upsertResultConcurrently(requestId, firstAssessment, "MATCHED", ready, start));
-            Future<?> second = executor.submit(() ->
-                    upsertResultConcurrently(requestId, secondAssessment,
-                            "NO_ELIGIBLE_PROVIDERS", ready, start));
+            Future<?> first = executor.submit(() -> {
+                upsertResultConcurrently(requestId, firstAssessment, "MATCHED", ready, start);
+                return null;
+            });
+            Future<?> second = executor.submit(() -> {
+                upsertResultConcurrently(requestId, secondAssessment,
+                        "NO_ELIGIBLE_PROVIDERS", ready, start);
+                return null;
+            });
 
             ready.await();
             start.countDown();
