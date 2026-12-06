@@ -30,6 +30,7 @@ public class MatchingPersistenceService {
     public boolean persist(
             RepairRequestReadyForMatchingEvent event,
             MatchingEngine.Evaluation evaluation,
+            UUID customerId,
             String snapshotJson,
             String resultJson) {
         Instant now = Instant.now();
