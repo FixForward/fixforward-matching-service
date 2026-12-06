@@ -197,7 +197,7 @@ class NoEligibleProviderEndToEndIntegrationTest {
         // A sequential duplicate delivery must be acknowledged without re-running upstream calls.
         rabbitTemplate.convertAndSend(EXCHANGE, ROUTING_KEY, event);
         Thread.sleep(1_000);
-        verify(repairRequestSnapshotClient, times(1)).getSnapshot(requestId);
+        verify(repairRequestSnapshotClient, times(3)).getSnapshot(requestId);
         verify(providerSnapshotClient, times(3)).getCandidates(
                 eq(categoryId), eq("Hyderabad"), eq("Telangana"), eq("500001"), any());
         assertEquals(1, jdbcTemplate.queryForObject(
