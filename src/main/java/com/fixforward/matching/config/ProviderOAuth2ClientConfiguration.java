@@ -15,8 +15,9 @@ public class ProviderOAuth2ClientConfiguration {
     RestClient providerRestClient(
             RestClient.Builder builder,
             OAuth2AuthorizedClientManager authorizedClientManager,
+            @Value("${matching.clients.provider.base-url}") String baseUrl,
             @Value("${matching.clients.oauth2.registration-id:matching-service}") String registrationId) {
-        return builder.requestInterceptor((request, body, execution) -> {
+        return builder.baseUrl(baseUrl).requestInterceptor((request, body, execution) -> {
             var authorizedClient = authorizedClientManager.authorize(
                     OAuth2AuthorizeRequest.withClientRegistrationId(registrationId)
                             .principal("fixforward-matching-service")
