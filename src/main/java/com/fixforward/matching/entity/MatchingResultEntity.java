@@ -34,10 +34,15 @@ public class MatchingResultEntity {
                                 int rankingVersion, String resultJson) {
         this.id = UUID.randomUUID();
         this.repairRequestId = repairRequestId;
+        replaceEvaluation(assessmentId, outcome, rankingVersion, resultJson);
+    }
+    public void replaceEvaluation(UUID assessmentId, String outcome,
+                                  int rankingVersion, String resultJson) {
         this.assessmentId = assessmentId;
         this.outcome = outcome;
         this.rankingVersion = rankingVersion;
         this.resultJson = resultJson;
+        this.evaluatedAt = Instant.now();
     }
     @PrePersist
     void onCreate() { if (evaluatedAt == null) evaluatedAt = Instant.now(); }

@@ -2,6 +2,7 @@ package com.fixforward.matching.config;
 
 import java.time.Duration;
 
+import com.fixforward.matching.client.ProviderSnapshotException;
 import com.fixforward.matching.client.RepairRequestSnapshotException;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.springframework.amqp.core.Binding;
@@ -25,94 +26,67 @@ import org.springframework.core.retry.RetryPolicy;
 /** Durable readiness queue with bounded transient-only retries and a dead-letter route. */
 @Configuration(proxyBeanMethods = false)
 public class MatchingRabbitMqConfiguration {
-
     @Bean
-    TopicExchange matchingEventsExchange(
-            @Value("${matching.events.exchange}") String exchangeName) {
-        return new TopicExchange(exchangeName, true, false);
+    TopicExchange matchingEventsExchange(@Value("${matching.events.exchange}") String name) {
+        return new TopicExchange(name, true, false);
     }
-
     @Bean
     DirectExchange matchingDeadLetterExchange(
-            @Value("${matching.events.dead-letter-exchange}") String exchangeName) {
-        return new DirectExchange(exchangeName, true, false);
+            @Value("${matching.events.dead-letter-exchange}") String name) {
+        return new DirectExchange(name, true, false);
     }
-
     @Bean
     Queue matchingReadinessQueue(
-            @Value("${matching.events.queue}") String queueName,
-            @Value("${matching.events.dead-letter-exchange}") String deadLetterExchange,
-            @Value("${matching.events.dead-letter-routing-key}") String deadLetterRoutingKey) {
-        return QueueBuilder.durable(queueName)
-                .deadLetterExchange(deadLetterExchange)
-                .deadLetterRoutingKey(deadLetterRoutingKey)
-                .build();
+            @Value("${matching.events.queue}") String name,
+            @Value("${matching.events.dead-letter-exchange}") String dlx,
+            @Value("${matching.events.dead-letter-routing-key}") String key) {
+        return QueueBuilder.durable(name).deadLetterExchange(dlx).deadLetterRoutingKey(key).build();
     }
-
     @Bean
-    Binding matchingReadinessBinding(
-            @Qualifier("matchingReadinessQueue") Queue queue,
+    Binding matchingReadinessBinding(@Qualifier("matchingReadinessQueue") Queue queue,
             @Qualifier("matchingEventsExchange") TopicExchange exchange,
-            @Value("${matching.events.routing-key}") String routingKey) {
-        return BindingBuilder.bind(queue).to(exchange).with(routingKey);
+            @Value("${matching.events.routing-key}") String key) {
+        return BindingBuilder.bind(queue).to(exchange).with(key);
     }
-
     @Bean
     Queue matchingReadinessDeadLetterQueue(
-            @Value("${matching.events.dead-letter-queue}") String queueName) {
-        return QueueBuilder.durable(queueName).build();
+            @Value("${matching.events.dead-letter-queue}") String name) {
+        return QueueBuilder.durable(name).build();
     }
-
     @Bean
     Binding matchingReadinessDeadLetterBinding(
             @Qualifier("matchingReadinessDeadLetterQueue") Queue queue,
             @Qualifier("matchingDeadLetterExchange") DirectExchange exchange,
-            @Value("${matching.events.dead-letter-routing-key}") String routingKey) {
-        return BindingBuilder.bind(queue).to(exchange).with(routingKey);
+            @Value("${matching.events.dead-letter-routing-key}") String key) {
+        return BindingBuilder.bind(queue).to(exchange).with(key);
     }
-
     @Bean
-    MessageConverter matchingRabbitMessageConverter() {
-        return new JacksonJsonMessageConverter();
-    }
-
+    MessageConverter matchingRabbitMessageConverter() { return new JacksonJsonMessageConverter(); }
     @Bean
     RetryPolicy matchingEventRetryPolicy() {
-        return RetryPolicy.builder()
-                .maxRetries(2)
-                .delay(Duration.ofMillis(500))
-                .multiplier(2.0)
-                .maxDelay(Duration.ofSeconds(5))
-                .predicate(MatchingRabbitMqConfiguration::isRetryableFailure)
-                .build();
+        return RetryPolicy.builder().maxRetries(2).delay(Duration.ofMillis(500))
+                .multiplier(2.0).maxDelay(Duration.ofSeconds(5))
+                .predicate(MatchingRabbitMqConfiguration::isRetryableFailure).build();
     }
-
     private static boolean isRetryableFailure(Throwable failure) {
         Throwable current = failure;
         while (current != null) {
-            if (current instanceof RepairRequestSnapshotException snapshotException) {
-                return snapshotException.isRetryable();
-            }
+            if (current instanceof RepairRequestSnapshotException exception) return exception.isRetryable();
+            if (current instanceof ProviderSnapshotException exception) return exception.isRetryable();
             current = current.getCause();
         }
         return false;
     }
-
     @Bean
-    MethodInterceptor matchingRabbitRetryAdvice(RetryPolicy matchingEventRetryPolicy) {
-        return RetryInterceptorBuilder.stateless()
-                .retryPolicy(matchingEventRetryPolicy)
-                .recoverer(new RejectAndDontRequeueRecoverer())
-                .build();
+    MethodInterceptor matchingRabbitRetryAdvice(RetryPolicy policy) {
+        return RetryInterceptorBuilder.stateless().retryPolicy(policy)
+                .recoverer(new RejectAndDontRequeueRecoverer()).build();
     }
-
     @Bean
     SimpleRabbitListenerContainerFactory rabbitListenerContainerFactory(
-            ConnectionFactory connectionFactory,
-            MessageConverter matchingRabbitMessageConverter,
+            ConnectionFactory connectionFactory, MessageConverter matchingRabbitMessageConverter,
             MethodInterceptor matchingRabbitRetryAdvice) {
-        SimpleRabbitListenerContainerFactory factory =
-                new SimpleRabbitListenerContainerFactory();
+        SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
         factory.setConnectionFactory(connectionFactory);
         factory.setMessageConverter(matchingRabbitMessageConverter);
         factory.setDefaultRequeueRejected(false);
