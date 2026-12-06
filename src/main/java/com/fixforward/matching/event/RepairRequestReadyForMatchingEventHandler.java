@@ -1,13 +1,15 @@
 package com.fixforward.matching.event;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fixforward.matching.client.RepairRequestMatchingSnapshot;
 import com.fixforward.matching.client.RepairRequestMatchingSnapshotClient;
 import com.fixforward.matching.entity.MatchingEventInboxEntity;
 import com.fixforward.matching.repository.MatchingEventInboxRepository;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
+import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,15 +26,15 @@ public class RepairRequestReadyForMatchingEventHandler {
 
     private final MatchingEventInboxRepository inboxRepository;
     private final RepairRequestMatchingSnapshotClient snapshotClient;
-    private final ObjectMapper objectMapper;
+    private final MessageConverter messageConverter;
 
     public RepairRequestReadyForMatchingEventHandler(
             MatchingEventInboxRepository inboxRepository,
             RepairRequestMatchingSnapshotClient snapshotClient,
-            ObjectMapper objectMapper) {
+            MessageConverter matchingRabbitMessageConverter) {
         this.inboxRepository = inboxRepository;
         this.snapshotClient = snapshotClient;
-        this.objectMapper = objectMapper;
+        this.messageConverter = matchingRabbitMessageConverter;
     }
 
     @Transactional
@@ -51,13 +53,10 @@ public class RepairRequestReadyForMatchingEventHandler {
                     "Authoritative matching snapshot belongs to a different repair request.");
         }
 
-        final String snapshotJson;
-        try {
-            snapshotJson = objectMapper.writeValueAsString(snapshot);
-        } catch (JsonProcessingException exception) {
-            throw new IllegalStateException(
-                    "Unable to serialize the authoritative matching snapshot.", exception);
-        }
+        Message serializedSnapshot = messageConverter.toMessage(
+                snapshot, new MessageProperties());
+        String snapshotJson = new String(
+                serializedSnapshot.getBody(), StandardCharsets.UTF_8);
 
         MatchingEventInboxEntity inboxEntry = new MatchingEventInboxEntity(
                 event.eventId(),
