@@ -38,7 +38,7 @@ class MatchingPersistenceServiceTest {
         when(resultRepository.upsertEvaluation(any(), eq(requestId), eq(customerId), eq(assessmentId),
                 eq("MATCHED"), eq(1), eq("{\"outcome\":\"MATCHED\"}"))).thenReturn(1);
 
-        assertTrue(service.persist(event, evaluation, "{\"snapshot\":true}",
+        assertTrue(service.persist(event, evaluation, customerId, "{\"snapshot\":true}",
                 "{\"outcome\":\"MATCHED\"}"));
 
         verify(inboxRepository).insertIfAbsent(eq(event.eventId()), eq(event.eventType()),
