@@ -40,36 +40,60 @@ The Repair Request service owns request status, fault category, required skills 
 ### Authoritative read endpoint
 `GET /internal/v1/matching/providers?productCategoryId={uuid}&city={city}&state={state}&postalCode={postalCode}&availableAt={ISO-8601}`
 
-OAuth2 resource-server JWT required; caller must have scope `matching.read`. Provider Service's existing internal controller protects this path with `SCOPE_matching.read`. Matching uses the provider-owned endpoint; it does not query Provider Service tables.
+OAuth2 resource-server JWT required; caller must have scope `matching.read`. This endpoint is read-only and must not be protected by provider-owner/admin roles. It is only for service identities.
 
-Response contains provider identity and verification, supported categories, service areas, technician skills/expertise and availability, plus optional feedback. Provider Service owns all values. Feedback currently returns null when no authoritative feedback source is configured; ranking treats it as unavailable. The provider response may also contain a technician timezone, which Matching ignores because availability is already evaluated by Provider Service for the requested instant.
+Response is a stable array of provider snapshots:
+```json
+[{
+  "providerId":"uuid",
+  "providerName":"string",
+  "active":true,
+  "verificationStatus":"VERIFIED",
+  "supportedProductCategoryIds":["uuid"],
+  "serviceAreas":[{"city":"string","state":"string","postalCode":"string|null"}],
+  "technicians":[{
+    "technicianId":"uuid",
+    "active":true,
+    "skills":[{"name":"string","expertiseLevel":"BEGINNER|INTERMEDIATE|ADVANCED|EXPERT","yearsExperience":0}],
+    "available":true,
+    "availabilityCheckedAt":"ISO-8601"
+  }],
+  "feedback":{"averageRating":0.0,"reviewCount":0}
+}]
+```
+Provider Service owns all fields in this response. A provider is never considered verified based on client-supplied data. If feedback has no authoritative source yet, return null (not a fabricated rating) and ranking must treat it as unavailable.
 
 ## 3. Service identity and transport security
 
 - OAuth2 client-credentials flow; no end-user JWT forwarding and no static shared token.
-- Matching Service client registration uses environment-supplied client ID/secret and configured token URI; both Repair Request and Provider calls use scope `matching.read`.
+- Matching Service client registration uses environment-supplied client ID/secret and the configured token URI.
 - Both upstream resource servers validate JWT signature, issuer and expiry and require `SCOPE_matching.read`.
 - TLS is mandatory outside local development.
-- HTTP connect timeout: 2 seconds; response timeout: 5 seconds; no unbounded retries. Retry only transient 5xx/429/connection failures with a small bounded policy; never retry 4xx.
+- HTTP connect timeout: 2 seconds; response timeout: 5 seconds; no unbounded retries. Retry only transient 5xx/connection failures with a small bounded policy; never retry 4xx.
 - Secrets are environment/secret-manager values only.
 
-## 4. Matching evaluation and persistence
+## 4. Matching API
 
-- The readiness event is checked against the authoritative snapshot's repair-request and assessment IDs.
-- Matching asks Provider Service for candidates using the snapshot's product category, city, state, postal code and current evaluation instant.
-- The deterministic `MatchingEngine` applies active/verified provider checks, supported category, active service area, technician active/available status, all required skills, skill expertise, experience, exact-postal preference and optional feedback tie-breakers.
-- Outcome is `MATCHED` when one or more eligible technicians exist, otherwise `NO_ELIGIBLE_PROVIDERS`.
-- One logical row per repair request is maintained in `matching_results`; later assessment events update the same row. The event inbox stores the validated request snapshot and final evaluation outcome.
-- Event inbox status `MATCHED` or `NO_ELIGIBLE_PROVIDERS` means matching evaluation completed; it does not mean a customer has accepted a provider.
+- `GET /api/v1/matches/{repairRequestId}` returns the persisted result.
+- `GET /api/v1/matches/{repairRequestId}/providers` returns ranked eligible providers.
+- The API is authenticated; customers may read only their own repair request's results through propagated user authorization at the API boundary. Internal service access uses `matching.read`.
+- Outcome enum: `MATCHED`, `NO_ELIGIBLE_PROVIDERS`, `RETRY_PENDING`, `FAILED`.
+- One logical result per repair request. A unique database constraint on `repair_request_id` plus event inbox uniqueness on `event_id` provides idempotency. Reprocessing a later assessment version updates the same logical result with a new version.
 
-## 5. Matching API and versioning
+## 5. Versioning
 
-The matching result retrieval APIs are a separate API-surface task. Breaking payload changes require a new event schema version/routing key and a new internal API version. Unknown event schema versions are rejected and dead-lettered.
+Breaking payload changes require a new event schema version/routing key and a new internal API version. Unknown schema versions are rejected and dead-lettered; they are not silently interpreted.
 
-## 6. Readiness consumer and durable inbox
+## 6. Snapshot client implementation
+
+The Matching Service uses `HttpRepairRequestMatchingSnapshotClient` to call the endpoint above. The readiness event is only a trigger; authoritative facts are read from Repair Request Service. The client validates the request ID, `READY_FOR_MATCHING` state, required matching facts and snapshot version. It obtains a service access token through the configured OAuth2 client-credentials registration; credentials and token URI are environment-supplied.
+
+## 7. Readiness consumer and durable inbox
 
 - Matching consumes `RepairRequestReadyForMatching` from the existing `fixforward.events` topic exchange using routing key `repair-request.ready-for-matching.v1`.
 - Queue: `matching.repair-request-ready.v1`; dead-letter exchange: `fixforward.events.dlx`; dead-letter queue: `matching.repair-request-ready.dlq`; dead-letter routing key: `matching.repair-request-ready.dead`.
-- The consumer validates the envelope, fetches the authoritative Repair Request snapshot, calls Provider Service, evaluates candidates and persists the result plus event inbox entry in the same database transaction.
-- Duplicate event IDs are acknowledged without repeating upstream reads or evaluation. Later event IDs for a new assessment update the existing logical result for that repair request.
-- Only transient upstream 5xx/429/connection failures are retried, with bounded attempts. Non-retryable contract/state 4xx and invalid messages are dead-lettered.
+- The consumer rejects null/invalid required envelope fields, wrong event types and unknown schema versions. The event is never treated as the source of matching facts.
+- The handler checks `matching_event_inbox.event_id` before making the upstream call. It fetches the authoritative snapshot and persists the event plus snapshot JSON with status `SNAPSHOT_VALIDATED`. A repeated event ID is acknowledged without repeating the snapshot read.
+- A transient upstream error is allowed to escape the listener and is retried a bounded number of times. After retry exhaustion, RabbitMQ dead-letters the message. Contract/state 4xx failures are not retried by the HTTP client; invalid messages are dead-lettered.
+- This consumer slice stops after durable snapshot validation. Provider discovery, ranking, matching result persistence and API exposure remain separate orchestration work; the inbox status must not be interpreted as a completed match.
+
