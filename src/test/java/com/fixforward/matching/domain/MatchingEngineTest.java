@@ -20,7 +20,7 @@ class MatchingEngineTest {
     @Test
     void returnsVerifiedActiveAvailableSkillAndCategoryMatch() {
         var provider = provider(UUID.fromString("00000000-0000-0000-0000-000000000001"),
-                UUID.fromString("00000000-0000-0000-0000-000000000011"), "EXPERT", true);
+                UUID.fromString("00000000-0000-0000-0000-000000000011"), "VERIFIED", true);
         var result = engine.evaluate(request, List.of(provider));
         assertEquals("MATCHED", result.outcome());
         assertEquals(1, result.candidates().size());
