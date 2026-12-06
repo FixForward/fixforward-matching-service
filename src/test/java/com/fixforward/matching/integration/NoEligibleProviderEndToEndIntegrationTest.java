@@ -132,7 +132,7 @@ class NoEligibleProviderEndToEndIntegrationTest {
                 .thenThrow(new ProviderSnapshotException(
                         org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "simulated temporary provider outage"))
                 .thenThrow(new ProviderSnapshotException(
-                        HttpStatus.SERVICE_UNAVAILABLE, "simulated temporary provider outage"))
+                        org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "simulated temporary provider outage"))
                 .thenReturn(List.of());
 
         RepairRequestReadyForMatchingEvent event = new RepairRequestReadyForMatchingEvent(
