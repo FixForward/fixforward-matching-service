@@ -26,8 +26,9 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
- * Exercises the PostgreSQL conflict statements against a real database.
- * These tests complement the mocked persistence-service unit tests.
+ * Exercises PostgreSQL conflict statements against a real database.
+ * Connections and statements are prepared before worker threads start so
+ * connection setup cannot strand one worker behind the concurrency barrier.
  */
 @Testcontainers(disabledWithoutDocker = true)
 class MatchingPostgresConcurrencyTest {
@@ -77,29 +78,23 @@ class MatchingPostgresConcurrencyTest {
         UUID eventId = UUID.randomUUID();
         UUID requestId = UUID.randomUUID();
         UUID assessmentId = UUID.randomUUID();
-        CountDownLatch ready = new CountDownLatch(2);
-        CountDownLatch start = new CountDownLatch(1);
+        Instant now = Instant.now();
 
-        ExecutorService executor = Executors.newFixedThreadPool(2);
-        try {
-            Future<Integer> first = executor.submit(() ->
-                    insertInboxConcurrently(eventId, requestId, assessmentId, ready, start));
-            Future<Integer> second = executor.submit(() ->
-                    insertInboxConcurrently(eventId, requestId, assessmentId, ready, start));
+        try (Connection firstConnection = connection();
+             Connection secondConnection = connection();
+             PreparedStatement firstStatement = firstConnection.prepareStatement(INSERT_INBOX);
+             PreparedStatement secondStatement = secondConnection.prepareStatement(INSERT_INBOX)) {
+            firstConnection.setAutoCommit(false);
+            secondConnection.setAutoCommit(false);
+            bindInbox(firstStatement, eventId, requestId, assessmentId, now);
+            bindInbox(secondStatement, eventId, requestId, assessmentId, now);
 
-            boolean workersReady = ready.await(30, TimeUnit.SECONDS);
-            start.countDown();
-            assertTrue(workersReady, "Concurrent inbox workers did not become ready within 30 seconds");
-            List<Integer> outcomes = List.of(
-                    first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS));
+            List<Integer> outcomes = executeTogether(firstConnection, firstStatement,
+                    secondConnection, secondStatement);
 
             assertEquals(1, outcomes.stream().mapToInt(Integer::intValue).sum(),
                     "Only one delivery may insert the event marker");
             assertEquals(1, count("SELECT COUNT(*) FROM matching_event_inbox"));
-        } finally {
-            start.countDown();
-            executor.shutdownNow();
-            executor.awaitTermination(10, TimeUnit.SECONDS);
         }
     }
 
@@ -108,26 +103,17 @@ class MatchingPostgresConcurrencyTest {
         UUID requestId = UUID.randomUUID();
         UUID firstAssessment = UUID.randomUUID();
         UUID secondAssessment = UUID.randomUUID();
-        CountDownLatch ready = new CountDownLatch(2);
-        CountDownLatch start = new CountDownLatch(1);
 
-        ExecutorService executor = Executors.newFixedThreadPool(2);
-        try {
-            Future<?> first = executor.submit(() -> {
-                upsertResultConcurrently(requestId, firstAssessment, "MATCHED", ready, start);
-                return null;
-            });
-            Future<?> second = executor.submit(() -> {
-                upsertResultConcurrently(requestId, secondAssessment,
-                        "NO_ELIGIBLE_PROVIDERS", ready, start);
-                return null;
-            });
+        try (Connection firstConnection = connection();
+             Connection secondConnection = connection();
+             PreparedStatement firstStatement = firstConnection.prepareStatement(UPSERT_RESULT);
+             PreparedStatement secondStatement = secondConnection.prepareStatement(UPSERT_RESULT)) {
+            firstConnection.setAutoCommit(false);
+            secondConnection.setAutoCommit(false);
+            bindResult(firstStatement, requestId, firstAssessment, "MATCHED");
+            bindResult(secondStatement, requestId, secondAssessment, "NO_ELIGIBLE_PROVIDERS");
 
-            boolean workersReady = ready.await(30, TimeUnit.SECONDS);
-            start.countDown();
-            assertTrue(workersReady, "Concurrent upsert workers did not become ready within 30 seconds");
-            first.get(30, TimeUnit.SECONDS);
-            second.get(30, TimeUnit.SECONDS);
+            executeTogether(firstConnection, firstStatement, secondConnection, secondStatement);
 
             assertEquals(1, count("SELECT COUNT(*) FROM matching_results"));
             try (Connection connection = connection();
@@ -145,61 +131,64 @@ class MatchingPostgresConcurrencyTest {
                     assertTrue(!result.next(), "The unique repair-request row must not duplicate");
                 }
             }
+        }
+    }
+
+    private List<Integer> executeTogether(Connection firstConnection, PreparedStatement firstStatement,
+                                          Connection secondConnection, PreparedStatement secondStatement)
+            throws Exception {
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Integer> first = executor.submit(() -> executeAfterStart(firstConnection, firstStatement, start));
+            Future<Integer> second = executor.submit(() -> executeAfterStart(secondConnection, secondStatement, start));
+            start.countDown();
+            return List.of(first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS));
         } finally {
             start.countDown();
             executor.shutdownNow();
-            executor.awaitTermination(10, TimeUnit.SECONDS);
+            assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS),
+                    "PostgreSQL concurrency workers did not terminate");
         }
     }
 
-    private int insertInboxConcurrently(UUID eventId, UUID requestId, UUID assessmentId,
-                                        CountDownLatch ready, CountDownLatch start) throws Exception {
-        try (Connection connection = connection()) {
-            connection.setAutoCommit(false);
-            try (PreparedStatement statement = connection.prepareStatement(INSERT_INBOX)) {
-                Instant now = Instant.now();
-                statement.setObject(1, eventId);
-                statement.setString(2, "RepairRequestReadyForMatching");
-                statement.setInt(3, 1);
-                statement.setObject(4, now);
-                statement.setObject(5, requestId);
-                statement.setObject(6, assessmentId);
-                statement.setString(7, "SNAPSHOT_VALIDATED");
-                statement.setString(8, "{\"snapshot\":true}");
-                statement.setObject(9, now);
-                statement.setObject(10, now);
-                ready.countDown();
-                start.await();
-                int inserted = statement.executeUpdate();
-                connection.commit();
-                return inserted;
-            } catch (Exception exception) {
-                connection.rollback();
-                throw exception;
-            }
+    private int executeAfterStart(Connection connection, PreparedStatement statement,
+                                  CountDownLatch start) throws Exception {
+        if (!start.await(10, TimeUnit.SECONDS)) {
+            throw new IllegalStateException("Concurrency start signal was not released");
+        }
+        try {
+            int affected = statement.executeUpdate();
+            connection.commit();
+            return affected;
+        } catch (Exception exception) {
+            connection.rollback();
+            throw exception;
         }
     }
 
-    private void upsertResultConcurrently(UUID requestId, UUID assessmentId, String outcome,
-                                          CountDownLatch ready, CountDownLatch start) throws Exception {
-        try (Connection connection = connection()) {
-            connection.setAutoCommit(false);
-            try (PreparedStatement statement = connection.prepareStatement(UPSERT_RESULT)) {
-                statement.setObject(1, UUID.randomUUID());
-                statement.setObject(2, requestId);
-                statement.setObject(3, assessmentId);
-                statement.setString(4, outcome);
-                statement.setInt(5, 1);
-                statement.setString(6, "{\"outcome\":\"" + outcome + "\"}");
-                ready.countDown();
-                start.await();
-                statement.executeUpdate();
-                connection.commit();
-            } catch (Exception exception) {
-                connection.rollback();
-                throw exception;
-            }
-        }
+    private void bindInbox(PreparedStatement statement, UUID eventId, UUID requestId,
+                           UUID assessmentId, Instant now) throws Exception {
+        statement.setObject(1, eventId);
+        statement.setString(2, "RepairRequestReadyForMatching");
+        statement.setInt(3, 1);
+        statement.setObject(4, now);
+        statement.setObject(5, requestId);
+        statement.setObject(6, assessmentId);
+        statement.setString(7, "SNAPSHOT_VALIDATED");
+        statement.setString(8, "{\\"snapshot\\":true}");
+        statement.setObject(9, now);
+        statement.setObject(10, now);
+    }
+
+    private void bindResult(PreparedStatement statement, UUID requestId,
+                            UUID assessmentId, String outcome) throws Exception {
+        statement.setObject(1, UUID.randomUUID());
+        statement.setObject(2, requestId);
+        statement.setObject(3, assessmentId);
+        statement.setString(4, outcome);
+        statement.setInt(5, 1);
+        statement.setString(6, "{\\"outcome\\":\\""+ outcome +"\\"}");
     }
 
     private int count(String sql) throws Exception {
