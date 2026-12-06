@@ -175,7 +175,7 @@ class NoEligibleProviderEndToEndIntegrationTest {
         Map<String, Object> persisted = awaitResult(requestId);
         assertEquals("NO_ELIGIBLE_PROVIDERS", persisted.get("outcome"));
         String resultJson = (String) persisted.get("result_json");
-        assertTrue(resultJson.contains("\"candidates\":[]"),
+        assertTrue(resultJson.replaceAll("\\s+", "").contains("\"candidates\":[]"),
                 "No-provider result must contain an empty candidate list");
         assertEquals(1, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM matching_event_inbox WHERE event_id = ?",
