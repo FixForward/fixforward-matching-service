@@ -43,7 +43,7 @@ public class MatchingPersistenceService {
         }
 
         resultRepository.upsertEvaluation(
-                UUID.randomUUID(), evaluation.repairRequestId(), evaluation.assessmentId(),
+                UUID.randomUUID(), evaluation.repairRequestId(), customerId, evaluation.assessmentId(),
                 evaluation.outcome(), evaluation.rankingVersion(), resultJson);
         return true;
     }
