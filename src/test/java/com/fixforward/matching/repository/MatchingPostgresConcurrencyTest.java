@@ -176,7 +176,7 @@ class MatchingPostgresConcurrencyTest {
         statement.setObject(5, requestId);
         statement.setObject(6, assessmentId);
         statement.setString(7, "SNAPSHOT_VALIDATED");
-        statement.setString(8, "{\\"snapshot\\":true}");
+        statement.setString(8, "{\"snapshot\":true}");
         statement.setObject(9, now);
         statement.setObject(10, now);
     }
@@ -188,7 +188,7 @@ class MatchingPostgresConcurrencyTest {
         statement.setObject(3, assessmentId);
         statement.setString(4, outcome);
         statement.setInt(5, 1);
-        statement.setString(6, "{\\"outcome\\":\\""+ outcome +"\\"}");
+        statement.setString(6, "{\"outcome\":\"" + outcome + "\"}");
     }
 
     private int count(String sql) throws Exception {
