@@ -194,6 +194,16 @@ class NoEligibleProviderEndToEndIntegrationTest {
         HttpResponse<String> otherResponse = getMatchingResult(requestId, differentCustomer);
         assertEquals(404, otherResponse.statusCode());
 
+        HttpRequest invalidTokenRequest = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port
+                        + "/api/v1/matching/repair-requests/" + requestId))
+                .header("Authorization", "Bearer invalid.token.value")
+                .GET()
+                .build();
+        HttpResponse<String> invalidTokenResponse = httpClient.send(
+                invalidTokenRequest, HttpResponse.BodyHandlers.ofString());
+        assertEquals(401, invalidTokenResponse.statusCode());
+
         // A sequential duplicate delivery must be acknowledged without re-running upstream calls.
         rabbitTemplate.convertAndSend(EXCHANGE, ROUTING_KEY, event);
         Thread.sleep(1_000);
