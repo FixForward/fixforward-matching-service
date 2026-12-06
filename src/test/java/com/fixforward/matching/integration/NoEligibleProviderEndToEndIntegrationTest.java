@@ -20,6 +20,7 @@ import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
+import com.fixforward.matching.client.ProviderMatchingSnapshot;
 import com.fixforward.matching.client.ProviderMatchingSnapshotClient;
 import com.fixforward.matching.client.ProviderSnapshotException;
 import com.fixforward.matching.client.RepairRequestMatchingSnapshot;
@@ -127,13 +128,39 @@ class NoEligibleProviderEndToEndIntegrationTest {
                 1);
 
         when(repairRequestSnapshotClient.getSnapshot(requestId)).thenReturn(snapshot);
+        ProviderMatchingSnapshot unverifiedProvider = new ProviderMatchingSnapshot(
+                UUID.randomUUID(), "Unverified Provider", true, "PENDING", List.of(categoryId),
+                List.of(new ProviderMatchingSnapshot.ServiceArea(
+                        "Hyderabad", "Telangana", "500001", true)),
+                List.of(new ProviderMatchingSnapshot.Technician(
+                        UUID.randomUUID(), true,
+                        List.of(new ProviderMatchingSnapshot.Skill("pump repair", "EXPERT", 8)),
+                        true, Instant.now(), "Asia/Kolkata")), null);
+        ProviderMatchingSnapshot unsupportedCategoryProvider = new ProviderMatchingSnapshot(
+                UUID.randomUUID(), "Wrong Category Provider", true, "VERIFIED",
+                List.of(UUID.randomUUID()),
+                List.of(new ProviderMatchingSnapshot.ServiceArea(
+                        "Hyderabad", "Telangana", "500001", true)),
+                List.of(new ProviderMatchingSnapshot.Technician(
+                        UUID.randomUUID(), true,
+                        List.of(new ProviderMatchingSnapshot.Skill("pump repair", "EXPERT", 8)),
+                        true, Instant.now(), "Asia/Kolkata")), null);
+        ProviderMatchingSnapshot missingSkillProvider = new ProviderMatchingSnapshot(
+                UUID.randomUUID(), "Missing Skill Provider", true, "VERIFIED", List.of(categoryId),
+                List.of(new ProviderMatchingSnapshot.ServiceArea(
+                        "Hyderabad", "Telangana", "500001", true)),
+                List.of(new ProviderMatchingSnapshot.Technician(
+                        UUID.randomUUID(), true,
+                        List.of(new ProviderMatchingSnapshot.Skill("motor repair", "EXPERT", 8)),
+                        true, Instant.now(), "Asia/Kolkata")), null);
+
         when(providerSnapshotClient.getCandidates(
                 eq(categoryId), eq("Hyderabad"), eq("Telangana"), eq("500001"), any()))
                 .thenThrow(new ProviderSnapshotException(
                         org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "simulated temporary provider outage"))
                 .thenThrow(new ProviderSnapshotException(
                         org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "simulated temporary provider outage"))
-                .thenReturn(List.of());
+                .thenReturn(List.of(unverifiedProvider, unsupportedCategoryProvider, missingSkillProvider));
 
         RepairRequestReadyForMatchingEvent event = new RepairRequestReadyForMatchingEvent(
                 eventId,
