@@ -10,7 +10,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.time.Instant;
-import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,7 +44,7 @@ class ProviderOAuth2ClientConfigurationTest {
                 "test-service-access-token",
                 Instant.parse("2026-12-07T10:00:00Z"),
                 Instant.parse("2026-12-07T11:00:00Z"),
-                List.of("matching.read"));
+                Set.of("matching.read"));
         when(authorizedClient.getAccessToken()).thenReturn(accessToken);
         when(authorizedClientManager.authorize(any(OAuth2AuthorizeRequest.class)))
                 .thenReturn(authorizedClient);
