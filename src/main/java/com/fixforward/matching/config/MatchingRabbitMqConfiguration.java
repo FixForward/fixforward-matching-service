@@ -1,5 +1,8 @@
 package com.fixforward.matching.config;
 
+import java.time.Duration;
+
+import com.fixforward.matching.client.RepairRequestSnapshotException;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
@@ -10,14 +13,16 @@ import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.config.RetryInterceptorBuilder;
 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.retry.RejectAndDontRequeueRecoverer;
 import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.retry.RetryPolicy;
 
-/** Durable readiness queue with bounded retries and a dead-letter route. */
+/** Durable readiness queue with bounded transient-only retries and a dead-letter route. */
 @Configuration(proxyBeanMethods = false)
 public class MatchingRabbitMqConfiguration {
 
@@ -72,10 +77,32 @@ public class MatchingRabbitMqConfiguration {
     }
 
     @Bean
-    MethodInterceptor matchingRabbitRetryAdvice() {
-        return RetryInterceptorBuilder.stateless()
+    RetryPolicy matchingEventRetryPolicy() {
+        return RetryPolicy.builder()
                 .maxRetries(2)
-                .backOffOptions(500, 2.0, 5_000)
+                .delay(Duration.ofMillis(500))
+                .multiplier(2.0)
+                .maxDelay(Duration.ofSeconds(5))
+                .predicate(MatchingRabbitMqConfiguration::isRetryableFailure)
+                .build();
+    }
+
+    private static boolean isRetryableFailure(Throwable failure) {
+        Throwable current = failure;
+        while (current != null) {
+            if (current instanceof RepairRequestSnapshotException snapshotException) {
+                return snapshotException.isRetryable();
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
+    @Bean
+    MethodInterceptor matchingRabbitRetryAdvice(RetryPolicy matchingEventRetryPolicy) {
+        return RetryInterceptorBuilder.stateless()
+                .retryPolicy(matchingEventRetryPolicy)
+                .recoverer(new RejectAndDontRequeueRecoverer())
                 .build();
     }
 

@@ -8,8 +8,10 @@ import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fixforward.matching.client.RepairRequestMatchingSnapshot;
 import com.fixforward.matching.client.RepairRequestMatchingSnapshotClient;
 import com.fixforward.matching.entity.MatchingEventInboxEntity;
@@ -20,8 +22,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
-import org.springframework.amqp.support.converter.MessageConverter;
 
 import static org.mockito.ArgumentMatchers.any;
 
@@ -40,9 +40,8 @@ class RepairRequestReadyForMatchingEventHandlerTest {
 
     @BeforeEach
     void setUp() {
-        MessageConverter converter = new JacksonJsonMessageConverter();
         handler = new RepairRequestReadyForMatchingEventHandler(
-                inboxRepository, snapshotClient, converter);
+                inboxRepository, snapshotClient, new ObjectMapper().findAndRegisterModules());
         eventId = UUID.fromString("10000000-0000-0000-0000-000000000001");
         requestId = UUID.fromString("20000000-0000-0000-0000-000000000002");
         assessmentId = UUID.fromString("30000000-0000-0000-0000-000000000003");
