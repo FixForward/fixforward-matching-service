@@ -52,14 +52,14 @@ class ProviderOAuth2ClientConfigurationTest {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         RestClient client = new ProviderOAuth2ClientConfiguration()
-                .providerRestClient(builder, authorizedClientManager, "matching-service");
+                .providerRestClient(builder, authorizedClientManager, "https://provider.test", "matching-service");
 
         server.expect(requestTo("https://provider.test/health"))
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer test-service-access-token"))
                 .andRespond(withSuccess("ok", MediaType.TEXT_PLAIN));
 
-        client.get().uri("https://provider.test/health").retrieve().body(String.class);
+        client.get().uri("/health").retrieve().body(String.class);
 
         server.verify();
     }
@@ -72,9 +72,9 @@ class ProviderOAuth2ClientConfigurationTest {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         RestClient client = new ProviderOAuth2ClientConfiguration()
-                .providerRestClient(builder, authorizedClientManager, "matching-service");
+                .providerRestClient(builder, authorizedClientManager, "https://provider.test", "matching-service");
 
         assertThrows(IllegalStateException.class,
-                () -> client.get().uri("https://provider.test/health").retrieve().body(String.class));
+                () -> client.get().uri("/health").retrieve().body(String.class));
     }
 }
