@@ -51,7 +51,7 @@ public class RepairRequestReadyForMatchingEventHandler {
         MatchingEngine.Evaluation evaluation = orchestrationService.evaluate(snapshot);
         String snapshotJson = serialize(snapshot);
         String resultJson = serialize(evaluation);
-        persistenceService.persist(event, evaluation, snapshotJson, resultJson);
+        persistenceService.persist(event, evaluation, snapshot.customerId(), snapshotJson, resultJson);
     }
 
     private String serialize(Object value) {
