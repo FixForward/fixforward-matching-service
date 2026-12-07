@@ -101,7 +101,11 @@ public class MatchingEngine {
     private boolean hasMatchingArea(List<ServiceArea> areas, ServiceLocation location, boolean exactPostal) {
         return safe(areas).stream().filter(Objects::nonNull).anyMatch(area ->
                 area.active() && same(area.city(), location.city()) && same(area.state(), location.state())
-                && (!exactPostal || (area.postalCode() != null && same(area.postalCode(), location.postalCode()))));
+                && (area.postalCode() == null || area.postalCode().isBlank()
+                        || same(area.postalCode(), location.postalCode()))
+                && (!exactPostal || (area.postalCode() != null
+                        && !area.postalCode().isBlank()
+                        && same(area.postalCode(), location.postalCode()))));
     }
 
     private List<Skill> matchingSkills(List<Skill> skills, List<String> required) {

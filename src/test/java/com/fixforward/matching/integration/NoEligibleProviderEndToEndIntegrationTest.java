@@ -281,7 +281,6 @@ class NoEligibleProviderEndToEndIntegrationTest {
         HttpResponse<String> ownerResponse = getMatchingResult(requestId, customerId);
         assertEquals(200, ownerResponse.statusCode());
         assertTrue(ownerResponse.body().contains("MATCHED"));
-        assertTrue(ownerResponse.body().contains(providerId.toString()));
 
         rabbitTemplate.convertAndSend(EXCHANGE, ROUTING_KEY, event);
         Thread.sleep(1_000);

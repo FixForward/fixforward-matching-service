@@ -50,5 +50,7 @@ $env:OAUTH2_TEST_EXPECTED_OUTCOME = 'NO_ELIGIBLE_PROVIDERS'
 
 The test polls Matching's customer result API for up to 30 seconds, verifies the expected persisted outcome, and relies on Matching to enforce customer ownership. Repeat with a different ready request for each outcome. If either environment variable is omitted, the script performs the service-authentication checks but prints that the Matching outcome assertion was skipped; that run is not end-to-end matching evidence.
 
+The current readiness snapshot has no requested appointment start or duration. Matching therefore sends its evaluation instant as `availableAt`; this checks Provider Service availability at matching time, not fit for a customer-selected future booking slot. R3.4/R3.9 must stay open until the team either adds an authoritative requested slot to the contract or explicitly accepts this matching-time meaning.
+
 ## Build
 `mvn -B verify`
