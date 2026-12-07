@@ -216,6 +216,86 @@ class NoEligibleProviderEndToEndIntegrationTest {
     }
 
     @Test
+    void readinessEventWithEligibleProviderPersistsMatchedOutcomeAndDeduplicates() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID requestId = UUID.randomUUID();
+        UUID assessmentId = UUID.randomUUID();
+        UUID customerId = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+        UUID providerId = UUID.randomUUID();
+        UUID technicianId = UUID.randomUUID();
+
+        RepairRequestMatchingSnapshot snapshot = new RepairRequestMatchingSnapshot(
+                requestId,
+                customerId,
+                "READY_FOR_MATCHING",
+                assessmentId,
+                UUID.randomUUID(),
+                categoryId,
+                "PLUMBING",
+                List.of("pump repair"),
+                new RepairRequestMatchingSnapshot.ServiceLocation(
+                        "Hyderabad", "Telangana", "500001", "IN"),
+                1);
+        ProviderMatchingSnapshot eligibleProvider = new ProviderMatchingSnapshot(
+                providerId,
+                "Verified Repair Partner",
+                true,
+                "VERIFIED",
+                List.of(categoryId),
+                List.of(new ProviderMatchingSnapshot.ServiceArea(
+                        "Hyderabad", "Telangana", "500001", true)),
+                List.of(new ProviderMatchingSnapshot.Technician(
+                        technicianId,
+                        true,
+                        List.of(new ProviderMatchingSnapshot.Skill("pump repair", "EXPERT", 8)),
+                        true,
+                        Instant.now(),
+                        "Asia/Kolkata")),
+                null);
+
+        when(repairRequestSnapshotClient.getSnapshot(requestId)).thenReturn(snapshot);
+        when(providerSnapshotClient.getCandidates(
+                eq(categoryId), eq("Hyderabad"), eq("Telangana"), eq("500001"), any()))
+                .thenReturn(List.of(eligibleProvider));
+
+        RepairRequestReadyForMatchingEvent event = new RepairRequestReadyForMatchingEvent(
+                eventId,
+                RepairRequestReadyForMatchingEvent.EVENT_TYPE,
+                RepairRequestReadyForMatchingEvent.SCHEMA_VERSION,
+                Instant.now(),
+                requestId,
+                assessmentId);
+
+        rabbitTemplate.convertAndSend(EXCHANGE, ROUTING_KEY, event);
+
+        Map<String, Object> persisted = awaitResult(requestId);
+        assertEquals("MATCHED", persisted.get("outcome"));
+        String resultJson = (String) persisted.get("result_json");
+        assertTrue(resultJson.contains(providerId.toString()));
+        assertTrue(resultJson.contains(technicianId.toString()));
+        assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM matching_event_inbox WHERE event_id = ?",
+                Integer.class, eventId));
+
+        HttpResponse<String> ownerResponse = getMatchingResult(requestId, customerId);
+        assertEquals(200, ownerResponse.statusCode());
+        assertTrue(ownerResponse.body().contains("MATCHED"));
+
+        rabbitTemplate.convertAndSend(EXCHANGE, ROUTING_KEY, event);
+        Thread.sleep(1_000);
+        verify(repairRequestSnapshotClient, times(1)).getSnapshot(requestId);
+        verify(providerSnapshotClient, times(1)).getCandidates(
+                eq(categoryId), eq("Hyderabad"), eq("Telangana"), eq("500001"), any());
+        assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM matching_event_inbox WHERE event_id = ?",
+                Integer.class, eventId));
+        assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM matching_results WHERE repair_request_id = ?",
+                Integer.class, requestId));
+    }
+
+    @Test
     void unsupportedEventVersionIsRoutedToDeadLetterQueue() throws Exception {
         RepairRequestReadyForMatchingEvent invalid = new RepairRequestReadyForMatchingEvent(
                 UUID.randomUUID(),
