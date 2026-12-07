@@ -3,6 +3,7 @@ param(
     [string]$IdentityBaseUrl = "http://localhost:8081",
     [string]$RepairRequestBaseUrl = "http://localhost:8082",
     [string]$ProviderBaseUrl = "http://localhost:8083",
+    [string]$MatchingBaseUrl = "http://localhost:8080",
     [string]$RepairRequestId = $env:OAUTH2_TEST_REPAIR_REQUEST_ID,
     [string]$ProductCategoryId = $env:OAUTH2_TEST_PRODUCT_CATEGORY_ID,
     [string]$City = $env:OAUTH2_TEST_CITY,
@@ -15,6 +16,8 @@ $clientId = $env:MATCHING_OAUTH2_CLIENT_ID
 $clientSecret = $env:MATCHING_OAUTH2_CLIENT_SECRET
 $issuer = $env:OAUTH2_ISSUER
 $audience = if ($env:OAUTH2_AUDIENCE) { $env:OAUTH2_AUDIENCE } else { "fixforward-internal-services" }
+$customerJwt = $env:OAUTH2_TEST_CUSTOMER_JWT
+$expectedOutcome = $env:OAUTH2_TEST_EXPECTED_OUTCOME
 
 function Need([string]$Name, [string]$Value) {
     if ([string]::IsNullOrWhiteSpace($Value)) { throw "Missing required value: $Name" }
@@ -95,5 +98,41 @@ CheckStatus $badSnapshot 401 "Invalid token rejected by Repair Request"
 $badProvider = Invoke-WebRequest -Uri $providerUri -Headers $invalidAuth -SkipHttpErrorCheck
 CheckStatus $badProvider 401 "Invalid token rejected by Provider"
 
-Write-Host "All OAuth2 runtime smoke tests passed." -ForegroundColor Green
+if (-not [string]::IsNullOrWhiteSpace($customerJwt) -or
+    -not [string]::IsNullOrWhiteSpace($expectedOutcome)) {
+    Need "OAUTH2_TEST_CUSTOMER_JWT" $customerJwt
+    Need "OAUTH2_TEST_EXPECTED_OUTCOME" $expectedOutcome
+    if ($expectedOutcome -notin @("MATCHED", "NO_ELIGIBLE_PROVIDERS")) {
+        throw "OAUTH2_TEST_EXPECTED_OUTCOME must be MATCHED or NO_ELIGIBLE_PROVIDERS."
+    }
+
+    $matchingResultUri = "$($MatchingBaseUrl.TrimEnd('/'))/api/v1/matching/repair-requests/$RepairRequestId"
+    $customerAuth = @{ Authorization = "Bearer $customerJwt" }
+    $deadline = [DateTimeOffset]::UtcNow.AddSeconds(30)
+    do {
+        $matchingResult = Invoke-WebRequest -Uri $matchingResultUri -Headers $customerAuth -SkipHttpErrorCheck
+        if ([int]$matchingResult.StatusCode -eq 200) { break }
+        if ([int]$matchingResult.StatusCode -ne 404) {
+            CheckStatus $matchingResult 200 "Customer matching result"
+        }
+        if ([DateTimeOffset]::UtcNow -ge $deadline) {
+            throw "Matching result was not available within 30 seconds. Confirm the readiness event was published and consumed."
+        }
+        Start-Sleep -Milliseconds 500
+    } while ($true)
+
+    CheckStatus $matchingResult 200 "Customer matching result"
+    $result = $matchingResult.Content | ConvertFrom-Json
+    if ($result.outcome -ne $expectedOutcome) {
+        throw "Expected matching outcome '$expectedOutcome', received '$($result.outcome)'."
+    }
+    if ($result.repairRequestId -ne $RepairRequestId) {
+        throw "Matching Service returned a result for a different repair request."
+    }
+    Write-Host "[PASS] Matching Service persisted the expected $expectedOutcome outcome" -ForegroundColor Green
+} else {
+    Write-Host "[SKIP] Matching outcome assertion; set OAUTH2_TEST_CUSTOMER_JWT and OAUTH2_TEST_EXPECTED_OUTCOME to verify MATCHED or NO_ELIGIBLE_PROVIDERS." -ForegroundColor Yellow
+}
+
+Write-Host "All configured OAuth2 runtime smoke checks passed." -ForegroundColor Green
 Write-Host "Use a repair request already in READY_FOR_MATCHING state."

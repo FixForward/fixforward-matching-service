@@ -35,5 +35,20 @@ The Repair Request snapshot client and Provider Service matching client use the 
 
 The token endpoint is the Identity Service OAuth2 Authorization Server (`POST /oauth2/token`); override `OAUTH2_TOKEN_URI` for the deployed Identity URL. The client uses `client_secret_basic`, the `client_credentials` grant and the least-privilege `matching.read` scope. Identity signs these machine tokens with RS256 and publishes public keys at `/oauth2/jwks`; tokens carry the configured issuer and `fixforward-internal-services` audience and expire after five minutes. Do not substitute a customer JWT or commit credentials. The inbound customer result API continues to use customer JWT authentication independently.
 
+## Live R3 acceptance
+
+The OAuth2 smoke test calls Identity, Repair Request and Provider. To also prove the complete Matching result path, provide the owner customer's existing HS256 token and the expected outcome. Use a repair request that has already completed its AI assessment and reached `READY_FOR_MATCHING`; its readiness event must be published to RabbitMQ.
+
+```powershell
+$env:OAUTH2_TEST_CUSTOMER_JWT = '<customer token for this repair request owner>'
+$env:OAUTH2_TEST_EXPECTED_OUTCOME = 'MATCHED'
+.\scripts\oauth2-runtime-smoke-test.ps1 -RepairRequestId '<matched repair request UUID>'
+
+$env:OAUTH2_TEST_EXPECTED_OUTCOME = 'NO_ELIGIBLE_PROVIDERS'
+.\scripts\oauth2-runtime-smoke-test.ps1 -RepairRequestId '<no-match repair request UUID>'
+```
+
+The test polls Matching's customer result API for up to 30 seconds, verifies the expected persisted outcome, and relies on Matching to enforce customer ownership. Repeat with a different ready request for each outcome. If either environment variable is omitted, the script performs the service-authentication checks but prints that the Matching outcome assertion was skipped; that run is not end-to-end matching evidence.
+
 ## Build
-`./mvnw test`
+`mvn -B verify`
