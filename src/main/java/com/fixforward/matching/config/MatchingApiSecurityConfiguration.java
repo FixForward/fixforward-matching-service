@@ -35,6 +35,7 @@ public class MatchingApiSecurityConfiguration {
     }
 
     @Bean
+    @Order(2)
     SecurityFilterChain matchingApiSecurityFilterChain(HttpSecurity http) throws Exception {
         JwtGrantedAuthoritiesConverter authorities = new JwtGrantedAuthoritiesConverter();
         authorities.setAuthoritiesClaimName("roles");
