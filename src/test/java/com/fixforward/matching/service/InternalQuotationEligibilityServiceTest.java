@@ -17,28 +17,40 @@ class InternalQuotationEligibilityServiceTest {
             new InternalQuotationEligibilityService(repository, new ObjectMapper());
 
     @Test
-    void permitsOnlyProviderIdsInPersistedMatchedCandidates() {
+    void permitsOnlyProviderIdsInPersistedMatchedCandidatesForTheSameRequest() {
         UUID requestId = UUID.randomUUID();
+        UUID assessmentId = UUID.randomUUID();
         UUID providerId = UUID.randomUUID();
-        MatchingResultEntity entity = new MatchingResultEntity(requestId, UUID.randomUUID(),
+        MatchingResultEntity entity = new MatchingResultEntity(requestId, assessmentId,
                 "MATCHED", 1, """
-                {"candidates":[{"providerId":"%s","technicianId":"%s"}]}
-                """.formatted(providerId, UUID.randomUUID()));
+                {"repairRequestId":"%s","assessmentId":"%s","outcome":"MATCHED",
+                 "candidates":[{"providerId":"%s","technicianId":"%s"}]}
+                """.formatted(requestId, assessmentId, providerId, UUID.randomUUID()));
         when(repository.findByRepairRequestId(requestId)).thenReturn(Optional.of(entity));
 
         assertTrue(service.isEligibleProvider(requestId, providerId));
         assertFalse(service.isEligibleProvider(requestId, UUID.randomUUID()));
+        assertFalse(service.isEligibleProvider(UUID.randomUUID(), providerId));
     }
 
     @Test
-    void deniesMissingAndNoEligibleProviderResults() {
+    void deniesMissingNoMatchAndMismatchedPersistedResults() {
         UUID requestId = UUID.randomUUID();
         when(repository.findByRepairRequestId(requestId)).thenReturn(Optional.empty());
         assertFalse(service.isEligibleProvider(requestId, UUID.randomUUID()));
 
         MatchingResultEntity noMatch = new MatchingResultEntity(requestId, UUID.randomUUID(),
-                "NO_ELIGIBLE_PROVIDERS", 1, "{\"candidates\":[]}");
+                "NO_ELIGIBLE_PROVIDERS", 1, """
+                {"repairRequestId":"%s","outcome":"NO_ELIGIBLE_PROVIDERS","candidates":[]}
+                """.formatted(requestId));
         when(repository.findByRepairRequestId(requestId)).thenReturn(Optional.of(noMatch));
+        assertFalse(service.isEligibleProvider(requestId, UUID.randomUUID()));
+
+        MatchingResultEntity mismatched = new MatchingResultEntity(requestId, UUID.randomUUID(),
+                "MATCHED", 1, """
+                {"repairRequestId":"%s","outcome":"MATCHED","candidates":[{"providerId":"%s"}]}
+                """.formatted(UUID.randomUUID(), UUID.randomUUID()));
+        when(repository.findByRepairRequestId(requestId)).thenReturn(Optional.of(mismatched));
         assertFalse(service.isEligibleProvider(requestId, UUID.randomUUID()));
     }
 }
