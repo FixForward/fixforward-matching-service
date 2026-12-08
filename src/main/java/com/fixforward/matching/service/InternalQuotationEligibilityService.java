@@ -27,6 +27,8 @@ public class InternalQuotationEligibilityService {
         if (result == null || !"MATCHED".equals(result.getOutcome())) return false;
         try {
             JsonNode root = objectMapper.readTree(result.getResultJson());
+            if (!repairRequestId.toString().equals(root.path("repairRequestId").asText())
+                    || !result.getOutcome().equals(root.path("outcome").asText())) return false;
             JsonNode candidates = root.path("candidates");
             if (!candidates.isArray()) return false;
             for (JsonNode candidate : candidates) {
