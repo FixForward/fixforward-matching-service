@@ -55,3 +55,17 @@ The code-level persistence design is race-safe through PostgreSQL conflict handl
 Run the commands in the Matching Service README's [Live R3 acceptance](../README.md#live-r3-acceptance) section against Identity, Repair Request, Provider, Matching, PostgreSQL and RabbitMQ. The test data must include two repair requests that have already passed AI assessment and emitted readiness events: one with an eligible provider/technician and one without. Use an HS256 customer token belonging to each request owner when checking the customer result API. The script verifies token issuance and claims, authenticated snapshot/candidate reads, invalid credential/token rejection, and (when configured) the persisted `MATCHED` or `NO_ELIGIBLE_PROVIDERS` response.
 
 On the 7 December 2026 main branches, Identity's OAuth2 client-credentials issuer and Matching's two OAuth2 clients are present. Provider PR [#12](https://github.com/FixForward/fixforward-provider-service/pull/12) and Repair Request PR [#29](https://github.com/FixForward/fixforward-repair-request-service/pull/29) contain the pending dual RS256 service-token / HS256 customer-token resource-server changes. They remain unmerged pending the joint review and live acceptance requirements. Until those changes are approved and merged, successful authenticated upstream calls from Matching are not established.
+
+
+## 9. Quotation submission authorization
+
+Quotation Service must not trust a provider UUID or customer UUID supplied in a quotation request. It derives the provider UUID from the authenticated provider JWT and retrieves the repair-request owner from the authoritative Repair Request snapshot.
+
+Before accepting a quotation, Quotation Service obtains an Identity-issued RS256 client-credentials token for its dedicated service identity with the `matching.read` scope. It performs both checks:
+
+1. `GET /internal/v1/repair-requests/{repairRequestId}/matching-snapshot` at Repair Request Service. The request must be `READY_FOR_MATCHING`; the response's persisted `customerId` becomes the quotation owner.
+2. `GET /internal/v1/matching/repair-requests/{repairRequestId}/providers/{providerId}` at Matching Service. Matching returns HTTP 200 only when the provider UUID occurs in the persisted deterministic candidate set for that repair request and the result outcome is `MATCHED`. Missing results, `NO_ELIGIBLE_PROVIDERS`, and providers not present in the candidate set return 404.
+
+The new internal provider-eligibility endpoint is restricted to the RS256 `matching.read` machine scope and validates the Identity JWKS signature, issuer, audience `fixforward-internal-services`, and token expiry. Customer HS256 tokens cannot access this endpoint. Quotation Service fails closed if either upstream call or the Identity token exchange fails; no quotation is persisted.
+
+Customer quotation reads and acceptance are separately scoped by the customer UUID from the verified JWT. Provider quotation reads and cancellation are scoped by the provider UUID from the verified JWT. A missing quotation and a quotation owned by another identity both return 404.
