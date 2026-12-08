@@ -8,6 +8,8 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -36,7 +38,8 @@ public class MatchingApiSecurityConfiguration {
 
     @Bean
     @Order(2)
-    SecurityFilterChain matchingApiSecurityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain matchingApiSecurityFilterChain(
+            HttpSecurity http, @Qualifier("matchingApiJwtDecoder") JwtDecoder decoder) throws Exception {
         JwtGrantedAuthoritiesConverter authorities = new JwtGrantedAuthoritiesConverter();
         authorities.setAuthoritiesClaimName("roles");
         authorities.setAuthorityPrefix("");
@@ -51,7 +54,7 @@ public class MatchingApiSecurityConfiguration {
                             .hasRole("CUSTOMER")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
-                        .jwt(jwt -> jwt.jwtAuthenticationConverter(authentication)));
+                        .jwt(jwt -> jwt.decoder(decoder).jwtAuthenticationConverter(authentication)));
         return http.build();
     }
 }
