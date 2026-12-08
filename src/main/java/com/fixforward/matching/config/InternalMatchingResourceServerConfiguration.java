@@ -1,6 +1,7 @@
 package com.fixforward.matching.config;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -40,7 +41,7 @@ public class InternalMatchingResourceServerConfiguration {
     @Bean
     @Order(1)
     SecurityFilterChain internalMatchingSecurityFilterChain(
-            HttpSecurity http, JwtDecoder internalMatchingJwtDecoder) throws Exception {
+            HttpSecurity http, @Qualifier("internalMatchingJwtDecoder") JwtDecoder internalMatchingJwtDecoder) throws Exception {
         JwtGrantedAuthoritiesConverter scopes = new JwtGrantedAuthoritiesConverter();
         scopes.setAuthoritiesClaimName("scope");
         scopes.setAuthorityPrefix("SCOPE_");
