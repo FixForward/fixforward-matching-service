@@ -11,6 +11,8 @@ import com.fixforward.matching.entity.MatchingResultEntity;
 
 public interface MatchingResultRepository extends JpaRepository<MatchingResultEntity, UUID> {
 
+    Optional<MatchingResultEntity> findByRepairRequestId(UUID repairRequestId);
+
     Optional<MatchingResultEntity> findByRepairRequestIdAndCustomerId(UUID repairRequestId, UUID customerId);
 
     /**
