@@ -34,7 +34,7 @@ The endpoint is protected by `SCOPE_matching.read`. Provider Service remains aut
 ## 5. Matching evaluation and persistence
 - The event's repair-request and assessment IDs must match the authoritative snapshot.
 - Matching queries providers using product category, city, state, postal code and the current evaluation instant.
-- The current Repair Request snapshot has no requested appointment instant or duration. Availability therefore means available at matching evaluation time; it does not prove fit for a customer-selected future booking slot. Add an authoritative slot to a versioned contract or record explicit agreement to this interpretation before closing R3.4/R3.9.
+- The current Repair Request snapshot has no requested appointment instant or duration. Per the approved R3 v1 contract, availability means available at matching evaluation time; it does not claim fit for a customer-selected future booking slot.
 - The deterministic `MatchingEngine` filters active/verified providers, supported category, active service area, active and available technicians, and technicians holding every required skill.
 - Ranking uses minimum matched-skill expertise, total years of experience, exact-postal match and optional feedback tie-breakers.
 - Outcome is `MATCHED` or `NO_ELIGIBLE_PROVIDERS`.
