@@ -20,7 +20,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Ensure Docker or a Docker-compatible container engine is available
-        shell: pwsh
+        shell: powershell
         run: |
           $ErrorActionPreference = "Continue"
           $engineReady = $false
@@ -175,6 +175,12 @@ jobs:
               docker logs $app
               throw "Matching Service container did not report UP."
             }
+            $migrationCount = docker exec $postgres psql -U matching_user -d matching_db -tAc "SELECT COUNT(*) FROM flyway_schema_history WHERE success = true"
+            if ($LASTEXITCODE -ne 0 -or [int]$migrationCount -lt 4) {
+              docker logs $app
+              throw "Expected at least four successful Flyway migrations; found $migrationCount."
+            }
+            Write-Host "[PASS] Flyway migrations applied successfully ($migrationCount migrations)."
 
             $unauthenticated = Invoke-WebRequest -Uri "http://127.0.0.1:18080/internal/v1/matching/repair-requests/00000000-0000-0000-0000-000000000001/providers/00000000-0000-0000-0000-000000000002" -SkipHttpErrorCheck
             if ([int]$unauthenticated.StatusCode -ne 401) {
