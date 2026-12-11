@@ -54,3 +54,23 @@ The current readiness snapshot has no requested appointment start or duration. M
 
 ## Build
 `mvn -B verify`
+
+## Local Docker Compose stack
+
+The repository includes `compose.yaml` for the Matching Service plus its own PostgreSQL 16 and RabbitMQ containers. This creates the service's local runtime dependencies; Identity, Repair Request and Provider remain separate services and are not bundled.
+
+1. Copy `.env.example` to `.env`.
+2. Replace the placeholder database, RabbitMQ, JWT and OAuth2 values with local credentials. The OAuth2 client must be provisioned in Identity with `matching.read`.
+3. Ensure Docker Desktop is running in Linux-container mode, or use another Docker-compatible engine.
+4. Build and start the containers:
+
+```bash
+docker compose up --build -d
+docker compose ps
+docker compose logs -f matching-service
+```
+
+5. Check `http://localhost:8080/actuator/health`. The service applies Flyway migrations to the dedicated Matching database at startup.
+6. Stop the local stack with `docker compose down`. Add `-v` only when intentionally deleting the local PostgreSQL and RabbitMQ data volumes.
+
+The compose file exposes PostgreSQL on host port 5433 and RabbitMQ on 5673 (management UI 15673) to avoid colliding with the default service ports. The Matching API listens on 8080. The example environment file is a template only; do not commit a populated `.env`.
