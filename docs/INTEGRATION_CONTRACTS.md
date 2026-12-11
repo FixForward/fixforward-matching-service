@@ -47,8 +47,28 @@ The endpoint is protected by `SCOPE_matching.read`. Provider Service remains aut
 - Inbox insertion uses PostgreSQL `ON CONFLICT DO NOTHING`; concurrent duplicate event IDs become a no-op and do not overwrite the result.
 - Breaking event/API changes require a new schema version/routing key/API version. Unknown event versions are dead-lettered.
 
-## 7. Runtime limitations
-The code-level persistence design is race-safe through PostgreSQL conflict handling, but concurrent-delivery behaviour still requires verification against a real PostgreSQL instance. Provider and Repair Request live OAuth2 calls, RabbitMQ delivery, PostgreSQL migration execution and end-to-end workflow verification remain runtime integration tests; CI unit tests do not establish those runtime checks. The approved issuer is the Identity Service Authorization Server, using OAuth2 client credentials and RS256 JWTs. The issuer publishes its public key set at `/oauth2/jwks`; Repair Request and Provider resource servers validate signature, issuer and the `fixforward-internal-services` audience before authorizing `matching.read`. Customer login JWTs remain separate and are not used for machine-to-machine calls. The matching-result customer API continues to validate customer JWTs independently. Runtime token exchange, secret provisioning, key rotation and cross-service endpoint verification remain outstanding before production service-to-service authentication is considered complete.
+## 7. Runtime verification status and limitations
+
+The implementation and local dependency tests are present on Matching main:
+- RabbitMQ readiness event consumer, inbox deduplication, bounded retry and dead-letter queue.
+- PostgreSQL persistence with migrations V1-V4 and concurrency-safe insert/upsert statements.
+- Repair Request and Provider HTTP clients using Identity OAuth2 client credentials.
+- Customer HS256 result API and RS256 machine-only quotation eligibility API.
+- Deterministic category, skill, geography, availability, verification and ranking rules.
+
+Matching CI run #173 passed 47 tests with zero failures, errors or skips. Its Testcontainers tests started PostgreSQL 16 and RabbitMQ 4, applied all four migrations, exercised MATCHED and NO_ELIGIBLE_PROVIDERS, transient upstream retry, duplicate event handling, unsupported-event dead-lettering, customer ownership and concurrent PostgreSQL writes. The integration tests mock the upstream HTTP client interfaces; they do not prove live OAuth2 token issuance or live HTTP calls to Identity, Repair Request and Provider.
+
+Provider PR #12 (RS256 service-token / HS256 customer-token resource server) and Repair Request PR #29 (same dual-token validation) are now merged. The earlier statement that these PRs remained unmerged is obsolete. Identity's OAuth2 issuer and JWKS endpoint are also present on main.
+
+The current self-hosted runner has successfully started Testcontainers dependencies. Matching PR #21 adds a Docker image build and full Matching application-container smoke against PostgreSQL and RabbitMQ; its new Docker image/runtime stage must pass before that increment is considered verified.
+
+Remaining acceptance:
+- Run the OAuth2 smoke script against live Identity, Repair Request and Provider endpoints with the matching.read client credentials.
+- Verify both MATCHED and NO_ELIGIBLE_PROVIDERS through the live RabbitMQ event-to-result flow and owner customer API using real ready repair requests and valid customer JWTs.
+- Resolve R3.9 slot semantics. The current authoritative Repair Request snapshot has no requested appointment instant or duration, so Matching passes its evaluation instant as Provider's availableAt. This verifies availability at matching time, not fit for a customer-selected future booking slot. The team must explicitly accept this meaning or version the contract to carry the requested slot and duration.
+- Obtain approval of the deterministic ranking precedence and missing-feedback behavior. No authoritative customer-feedback source is currently exposed; feedback remains optional and is not fabricated.
+
+Do not treat Testcontainers tests with mocked upstream HTTP clients, a smoke script that skips customer-result assertions, or a green Maven run as complete live cross-service E2E evidence.
 
 ## 8. Reproducible live acceptance
 
