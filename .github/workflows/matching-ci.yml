@@ -73,10 +73,10 @@ jobs:
 
             docker run --detach --name $app --network $network `
               --publish "127.0.0.1:18080:8080" `
-              --env MATCHING_DB_URL=jdbc:postgresql://$postgres:5432/matching_db `
+              --env "MATCHING_DB_URL=jdbc:postgresql://${postgres}:5432/matching_db" `
               --env MATCHING_DB_USERNAME=matching_user `
               --env MATCHING_DB_PASSWORD=matching_password `
-              --env RABBITMQ_HOST=$rabbit --env RABBITMQ_USERNAME=guest `
+              --env "RABBITMQ_HOST=$rabbit" --env RABBITMQ_USERNAME=guest `
               --env RABBITMQ_PASSWORD=guest `
               --env JWT_SECRET=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= `
               --env MATCHING_OAUTH2_CLIENT_ID=ci-smoke-client `
