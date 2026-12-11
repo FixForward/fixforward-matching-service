@@ -15,6 +15,75 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Ensure Docker or a Docker-compatible container engine is available
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Continue"
+          $engineReady = $false
+          & docker info 2>&1 | Out-Null
+          if ($LASTEXITCODE -eq 0) { $engineReady = $true }
+
+          if (-not $engineReady) {
+            $dockerService = Get-Service -Name "com.docker.service" -ErrorAction SilentlyContinue
+            if ($dockerService -and $dockerService.Status -ne "Running") {
+              try { Start-Service -Name "com.docker.service" -ErrorAction Stop } catch { Write-Warning "Could not start com.docker.service: $_" }
+            }
+
+            $desktopCandidates = @(
+              "$env:ProgramFiles\Docker\Docker\Docker Desktop.exe",
+              "$env:LOCALAPPDATA\Programs\Docker\Docker\Docker Desktop.exe"
+            )
+            $desktop = $desktopCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if ($desktop -and -not (Get-Process -Name "Docker Desktop" -ErrorAction SilentlyContinue)) {
+              try { Start-Process -FilePath $desktop } catch { Write-Warning "Could not launch Docker Desktop: $_" }
+            }
+
+            $contexts = & docker context ls --format "{{.Name}}" 2>&1
+            if ($contexts -contains "desktop-linux") {
+              & docker context use desktop-linux 2>&1 | Write-Host
+            }
+
+            for ($attempt = 0; $attempt -lt 90; $attempt++) {
+              & docker info 2>&1 | Out-Null
+              if ($LASTEXITCODE -eq 0) { $engineReady = $true; break }
+              Start-Sleep -Seconds 2
+            }
+          }
+
+          if (-not $engineReady) {
+            $podman = Get-Command podman -ErrorAction SilentlyContinue
+            if ($podman) {
+              Write-Host "Docker Desktop unavailable; trying Podman machine as a Docker-compatible container engine."
+              & podman machine start 2>&1 | Write-Host
+              $connectionsRaw = & podman system connection list --format json 2>&1
+              if ($LASTEXITCODE -eq 0) {
+                try {
+                  $connections = $connectionsRaw | ConvertFrom-Json
+                  $connection = $connections | Where-Object { $_.Default -eq $true } | Select-Object -First 1
+                  if ($connection -and $connection.URI) {
+                    $env:DOCKER_HOST = $connection.URI
+                    Write-Host "Using Podman Docker API endpoint."
+                  }
+                } catch { Write-Warning "Could not resolve Podman Docker API endpoint: $_" }
+              }
+              & docker info 2>&1 | Out-Null
+              if ($LASTEXITCODE -eq 0) { $engineReady = $true }
+            }
+          }
+
+          if (-not $engineReady) {
+            Write-Host "Docker executable: $((Get-Command docker -ErrorAction SilentlyContinue).Source)"
+            Write-Host "Docker Desktop service:"
+            Get-Service -Name "com.docker.service" -ErrorAction SilentlyContinue | Format-List Name,Status,StartType
+            Write-Host "Docker Desktop processes:"
+            Get-Process -Name "Docker Desktop" -ErrorAction SilentlyContinue | Format-Table ProcessName,Id
+            Write-Host "Docker contexts:"
+            & docker context ls 2>&1 | Write-Host
+            throw "No running Docker-compatible container engine. Testcontainers must not be silently skipped; install/start Docker Desktop or Podman on the self-hosted runner."
+          }
+
+          & docker info --format "Container engine: {{.ServerVersion}}"
+          if ($LASTEXITCODE -ne 0) { throw "Container engine preflight failed." }
       - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
