@@ -74,3 +74,23 @@ docker compose logs -f matching-service
 6. Stop the local stack with `docker compose down`. Add `-v` only when intentionally deleting the local PostgreSQL and RabbitMQ data volumes.
 
 The compose file exposes PostgreSQL on host port 5433 and RabbitMQ on 5673 (management UI 15673) to avoid colliding with the default service ports. The Matching API listens on 8080. The example environment file is a template only; do not commit a populated `.env`.
+
+## Live cross-service R3 acceptance workflow
+
+The manual GitHub Actions workflow `.github/workflows/live-r3-acceptance.yml` exercises the real Identity → Repair Request → Provider → Matching calls and asserts both persisted matching outcomes. It requires two already-processed repair requests: one expected to be `MATCHED`, and one expected to be `NO_ELIGIBLE_PROVIDERS`. Each request must be in `READY_FOR_MATCHING`, and its readiness event must have been published.
+
+Configure these repository Actions secrets before dispatch:
+- `MATCHING_OAUTH2_CLIENT_ID`
+- `MATCHING_OAUTH2_CLIENT_SECRET`
+- `OAUTH2_ISSUER`
+- `MATCHED_CUSTOMER_JWT` (valid customer JWT belonging to the matched request owner)
+- `NO_MATCH_CUSTOMER_JWT` (valid customer JWT belonging to the no-provider request owner)
+
+Optional Actions variables:
+- `IDENTITY_BASE_URL` (default `http://localhost:8081`)
+- `REPAIR_REQUEST_BASE_URL` (default `http://localhost:8082`)
+- `PROVIDER_BASE_URL` (default `http://localhost:8083`)
+- `MATCHING_BASE_URL` (default `http://localhost:8080`)
+- `OAUTH2_AUDIENCE` (default `fixforward-internal-services`)
+
+Dispatch **Matching Live R3 Acceptance** with both repair-request UUIDs, product-category UUID, city/state and optional postal code/availability instant. Customer JWTs are time-limited; set fresh owner tokens immediately before dispatch and rotate/remove the temporary secrets afterwards. A successful run verifies Identity token issuance and JWKS signature/claims, authenticated Repair Request snapshot and Provider candidate reads, rejection of invalid credentials/tokens, and both customer-owned Matching results. This live workflow must pass before claiming cross-service R3 E2E complete.
