@@ -110,6 +110,7 @@ jobs:
           java-version: "21"
           cache: maven
       - name: Run tests
+        shell: powershell
         run: mvn -B -ntp verify
 
       - name: Build and smoke-test Docker runtime with PostgreSQL and RabbitMQ
