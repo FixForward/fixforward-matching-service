@@ -66,7 +66,7 @@ Remaining acceptance:
 - Run the OAuth2 smoke script against live Identity, Repair Request and Provider endpoints with the matching.read client credentials.
 - Verify both MATCHED and NO_ELIGIBLE_PROVIDERS through the live RabbitMQ event-to-result flow and owner customer API using real ready repair requests and valid customer JWTs.
 - Resolve R3.9 slot semantics. The current authoritative Repair Request snapshot has no requested appointment instant or duration, so Matching passes its evaluation instant as Provider's availableAt. This verifies availability at matching time, not fit for a customer-selected future booking slot. The team must explicitly accept this meaning or version the contract to carry the requested slot and duration.
-- Obtain approval of the deterministic ranking precedence and missing-feedback behavior. No authoritative customer-feedback source is currently exposed; feedback remains optional and is not fabricated.
+- Deterministic ranking precedence and missing-feedback behavior are approved for R3 v1. No authoritative customer-feedback source is exposed; feedback remains optional and is not fabricated.
 
 Do not treat Testcontainers tests with mocked upstream HTTP clients, a smoke script that skips customer-result assertions, or a green Maven run as complete live cross-service E2E evidence.
 
