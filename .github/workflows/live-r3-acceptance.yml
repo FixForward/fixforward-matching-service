@@ -42,7 +42,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Verify live acceptance configuration
-        shell: pwsh
+        shell: powershell
         env:
           MATCHING_OAUTH2_CLIENT_ID: ${{ secrets.MATCHING_OAUTH2_CLIENT_ID }}
           MATCHING_OAUTH2_CLIENT_SECRET: ${{ secrets.MATCHING_OAUTH2_CLIENT_SECRET }}
@@ -64,7 +64,7 @@ jobs:
           }
           Write-Host "Live acceptance credentials are configured."
       - name: Verify MATCHED and NO_ELIGIBLE_PROVIDERS through live services
-        shell: pwsh
+        shell: powershell
         env:
           MATCHING_OAUTH2_CLIENT_ID: ${{ secrets.MATCHING_OAUTH2_CLIENT_ID }}
           MATCHING_OAUTH2_CLIENT_SECRET: ${{ secrets.MATCHING_OAUTH2_CLIENT_SECRET }}
