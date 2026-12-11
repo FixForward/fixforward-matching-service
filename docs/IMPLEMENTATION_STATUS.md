@@ -14,9 +14,9 @@ Last reviewed against `main` commit `0e8caf2483488dbde8ccbbf67c44c473625159d4` a
 | R3.6 Product category matching | Implemented and unit tested | Exact UUID match; missing/mismatched category fails closed |
 | R3.7 Skill matching | Implemented and unit tested | Trimmed, case-insensitive exact required-skill matching |
 | R3.8 Geographical service area checks | Implemented and unit tested | Active area, city/state and optional postal-code matching |
-| R3.9 Availability checks | Implemented for matching-time instant; booking-slot semantics unresolved | Provider evaluates `availableAt`; current Repair Request snapshot does not include requested appointment start/duration |
+| R3.9 Availability checks | Implemented and approved for matching-time semantics | Provider evaluates `availableAt`; the approved v1 contract treats availability as availability at matching evaluation time because the snapshot has no appointment slot |
 | R3.10 Verification checks | Implemented and unit tested | Provider must be active and exactly VERIFIED |
-| R3.11 Deterministic ranking | Implemented and unit tested; policy confirmation open | Expertise, experience, exact postal match, optional feedback, review count and stable UUID tie-breakers; no authoritative feedback endpoint currently exists |
+| R3.11 Deterministic ranking | Implemented, unit tested and approved | Expertise, experience, exact postal match, optional feedback, review count and stable UUID tie-breakers; missing feedback is treated as unavailable because no authoritative endpoint exists |
 | R3.12 Matching result APIs | Implemented | Customer ownership-scoped result API and internal quotation eligibility API |
 | R3.13 No eligible provider handling | Implemented and integration tested | Persists `NO_ELIGIBLE_PROVIDERS` with empty candidate list |
 | R3.14 Unit and integration tests | Verified on main | CI #173: 47 tests, 0 failures, 0 errors, 0 skipped |
