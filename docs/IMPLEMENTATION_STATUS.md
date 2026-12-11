@@ -20,7 +20,7 @@ Last reviewed against `main` commit `0e8caf2483488dbde8ccbbf67c44c473625159d4` a
 | R3.12 Matching result APIs | Implemented | Customer ownership-scoped result API and internal quotation eligibility API |
 | R3.13 No eligible provider handling | Implemented and integration tested | Persists `NO_ELIGIBLE_PROVIDERS` with empty candidate list |
 | R3.14 Unit and integration tests | Verified on main | CI #173: 47 tests, 0 failures, 0 errors, 0 skipped |
-| R3.15 Docker and GitHub Actions | Dockerfile and Testcontainers verified; image runtime CI enhancement pending | Testcontainers created real PostgreSQL 16 and RabbitMQ containers; PR #21 adds image build and application-container smoke |
+| R3.15 Docker and GitHub Actions | Dockerfile and Testcontainers verified on main; compose stack and image runtime CI enhancement added in PR #21, awaiting execution | Testcontainers created real PostgreSQL 16 and RabbitMQ containers; PR #21 adds image build and application-container smoke |
 | R3.16 README and API documentation | Implemented | README, integration contracts and ranking rules |
 | R3.17 Pull request and review | Pending for final Docker CI increment | PR #21 is Draft; Raja22185 requested as reviewer |
 
@@ -38,7 +38,7 @@ Main workflow: [Matching CI run #173](https://github.com/FixForward/fixforward-m
 
 ## Docker runtime verification
 
-The existing Dockerfile builds a Java 21 runtime image and runs as a non-root user. Testcontainers has already created PostgreSQL and RabbitMQ containers successfully on the self-hosted runner.
+The existing Dockerfile builds a Java 21 runtime image and runs as a non-root user. Main CI #173 created PostgreSQL and RabbitMQ containers successfully with Testcontainers. PR #21 adds `compose.yaml` and `.env.example` for a local Matching + PostgreSQL + RabbitMQ stack.
 
 [PR #21](https://github.com/FixForward/fixforward-matching-service/pull/21) adds an additional CI stage to:
 1. Build the Matching Service Docker image.
@@ -48,7 +48,7 @@ The existing Dockerfile builds a Java 21 runtime image and runs as a non-root us
 5. Wait for Actuator health and assert that customer and internal machine endpoints reject anonymous requests.
 6. Collect logs and clean up containers/network.
 
-This new image-build/container-runtime stage is not verified until PR #21's latest workflow reports success.
+This new image-build/container-runtime stage is not verified until PR #21's latest workflow reports success. A preflight now attempts to start Docker Desktop or use Podman, and fails before Maven if no container engine is available. A separate manual `Matching Live R3 Acceptance` workflow has been added to run the OAuth2 smoke script against real services for both matching outcomes; it has not yet been dispatched because live service URLs, request fixtures and short-lived owner JWTs must be configured.
 
 ## Remaining acceptance blockers
 
