@@ -145,8 +145,8 @@ jobs:
               --env "MATCHING_DB_URL=jdbc:postgresql://${postgres}:5432/matching_db" `
               --env MATCHING_DB_USERNAME=matching_user `
               --env MATCHING_DB_PASSWORD=matching_password `
-              --env "RABBITMQ_HOST=$rabbit" --env RABBITMQ_USERNAME=guest `
-              --env RABBITMQ_PASSWORD=guest `
+              --env "RABBITMQ_HOST=$rabbit" --env RABBITMQ_USERNAME=matching `
+              --env RABBITMQ_PASSWORD=matching_password `
               --env JWT_SECRET=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= `
               --env MATCHING_OAUTH2_CLIENT_ID=ci-smoke-client `
               --env MATCHING_OAUTH2_CLIENT_SECRET=ci-smoke-secret `
