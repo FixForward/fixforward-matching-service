@@ -17,8 +17,20 @@ jobs:
   test:
     runs-on: self-hosted
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Add Docker Desktop CLI to PATH
+        shell: powershell
+        run: |
+          $dockerCandidates = @(
+            "$env:ProgramFiles\Docker\Docker\resources\bin",
+            "$env:ProgramFiles\Docker\Docker\resources"
+          )
+          $dockerCli = $dockerCandidates | Where-Object { Test-Path (Join-Path $_ "docker.exe") } | Select-Object -First 1
+          if (-not $dockerCli) {
+            throw "Docker CLI was not found in the standard Docker Desktop locations."
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value $dockerCli
+          $env:PATH = "$dockerCli;$env:PATH"
+          & (Join-Path $dockerCli "docker.exe") version --format "Docker CLI {{.Client.Version}}"
       - name: Ensure Docker or a Docker-compatible container engine is available
         shell: powershell
         run: |
