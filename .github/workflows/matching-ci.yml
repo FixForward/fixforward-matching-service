@@ -52,7 +52,7 @@ jobs:
             docker run --detach --name $rabbit --network $network `
               --health-cmd "rabbitmq-diagnostics -q ping" `
               --health-interval 5s --health-timeout 5s --health-retries 30 `
-              rabbitmq:4-management | Out-Null
+              --env RABBITMQ_DEFAULT_USER=matching --env RABBITMQ_DEFAULT_PASS=matching_password rabbitmq:4-management | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "Could not start RabbitMQ container." }
 
             $dependenciesReady = $false
