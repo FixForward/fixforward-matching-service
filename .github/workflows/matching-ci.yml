@@ -23,3 +23,101 @@ jobs:
           cache: maven
       - name: Run tests
         run: mvn -B -ntp verify
+
+      - name: Build and smoke-test Docker runtime with PostgreSQL and RabbitMQ
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $suffix = "${{ github.run_id }}-${{ github.run_attempt }}"
+          $network = "matching-ci-$suffix"
+          $postgres = "matching-postgres-$suffix"
+          $rabbit = "matching-rabbit-$suffix"
+          $app = "matching-app-$suffix"
+          $image = "fixforward-matching:${{ github.sha }}"
+          $appStarted = $false
+          try {
+            docker build --pull -t $image .
+            if ($LASTEXITCODE -ne 0) { throw "Docker image build failed." }
+
+            docker network create $network | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Could not create isolated Docker network." }
+
+            docker run --detach --name $postgres --network $network `
+              --health-cmd "pg_isready -U matching_user -d matching_db" `
+              --health-interval 5s --health-timeout 3s --health-retries 30 `
+              --env POSTGRES_DB=matching_db --env POSTGRES_USER=matching_user `
+              --env POSTGRES_PASSWORD=matching_password postgres:16-alpine | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Could not start PostgreSQL container." }
+
+            docker run --detach --name $rabbit --network $network `
+              --health-cmd "rabbitmq-diagnostics -q ping" `
+              --health-interval 5s --health-timeout 5s --health-retries 30 `
+              rabbitmq:4-management | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Could not start RabbitMQ container." }
+
+            $dependenciesReady = $false
+            for ($attempt = 0; $attempt -lt 60; $attempt++) {
+              $pgState = docker inspect --format '{{.State.Health.Status}}' $postgres 2>$null
+              $rabbitState = docker inspect --format '{{.State.Health.Status}}' $rabbit 2>$null
+              if ($pgState -eq "healthy" -and $rabbitState -eq "healthy") {
+                $dependenciesReady = $true
+                break
+              }
+              Start-Sleep -Seconds 2
+            }
+            if (-not $dependenciesReady) {
+              docker logs $postgres
+              docker logs $rabbit
+              throw "PostgreSQL and RabbitMQ did not become healthy."
+            }
+
+            docker run --detach --name $app --network $network `
+              --publish "127.0.0.1:18080:8080" `
+              --env MATCHING_DB_URL=jdbc:postgresql://$postgres:5432/matching_db `
+              --env MATCHING_DB_USERNAME=matching_user `
+              --env MATCHING_DB_PASSWORD=matching_password `
+              --env RABBITMQ_HOST=$rabbit --env RABBITMQ_USERNAME=guest `
+              --env RABBITMQ_PASSWORD=guest `
+              --env JWT_SECRET=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= `
+              --env MATCHING_OAUTH2_CLIENT_ID=ci-smoke-client `
+              --env MATCHING_OAUTH2_CLIENT_SECRET=ci-smoke-secret `
+              --env OAUTH2_TOKEN_URI=http://identity-not-configured.invalid/oauth2/token `
+              --env REPAIR_REQUEST_SERVICE_URL=http://repair-request-not-configured.invalid `
+              --env PROVIDER_SERVICE_URL=http://provider-not-configured.invalid `
+              $image | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Could not start Matching Service container." }
+            $appStarted = $true
+
+            $healthy = $false
+            for ($attempt = 0; $attempt -lt 60; $attempt++) {
+              try {
+                $response = Invoke-RestMethod -Uri "http://127.0.0.1:18080/actuator/health" -TimeoutSec 5
+                if ($response.status -eq "UP") { $healthy = $true; break }
+              } catch {
+                Start-Sleep -Seconds 2
+              }
+              Start-Sleep -Seconds 2
+            }
+            if (-not $healthy) {
+              docker logs $app
+              throw "Matching Service container did not report UP."
+            }
+
+            $unauthenticated = Invoke-WebRequest -Uri "http://127.0.0.1:18080/internal/v1/matching/repair-requests/00000000-0000-0000-0000-000000000001/providers/00000000-0000-0000-0000-000000000002" -SkipHttpErrorCheck
+            if ([int]$unauthenticated.StatusCode -ne 401) {
+              throw "Internal quotation eligibility endpoint should reject missing service token with HTTP 401; got $($unauthenticated.StatusCode)."
+            }
+            $customerRead = Invoke-WebRequest -Uri "http://127.0.0.1:18080/api/v1/matching/repair-requests/00000000-0000-0000-0000-000000000001" -SkipHttpErrorCheck
+            if ([int]$customerRead.StatusCode -ne 401) {
+              throw "Customer matching result endpoint should reject missing customer token with HTTP 401; got $($customerRead.StatusCode)."
+            }
+            Write-Host "[PASS] Docker image built; PostgreSQL and RabbitMQ containers healthy; Matching container healthy; protected APIs reject anonymous callers."
+          } finally {
+            if ($appStarted) { docker logs $app }
+            foreach ($name in @($app, $rabbit, $postgres)) {
+              $exists = docker ps -aq --filter "name=^/$name$"
+              if ($exists) { docker rm -f $name | Out-Null }
+            }
+            $networkExists = docker network ls -q --filter "name=^$network$"
+            if ($networkExists) { docker network rm $network | Out-Null }
+          }
