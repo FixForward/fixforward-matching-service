@@ -20,10 +20,13 @@ jobs:
       - name: Add Docker Desktop CLI to PATH
         shell: powershell
         run: |
+          $machinePathCandidates = [Environment]::GetEnvironmentVariable("Path", "Machine") -split ";" |
+            Where-Object { $_ -and $_ -match "Docker" }
           $dockerCandidates = @(
             "$env:ProgramFiles\Docker\Docker\resources\bin",
-            "$env:ProgramFiles\Docker\Docker\resources"
-          )
+            "$env:ProgramFiles\Docker\Docker\resources",
+            "$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin"
+          ) + $machinePathCandidates
           $dockerCli = $dockerCandidates | Where-Object { Test-Path (Join-Path $_ "docker.exe") } | Select-Object -First 1
           if (-not $dockerCli) {
             throw "Docker CLI was not found in the standard Docker Desktop locations."
