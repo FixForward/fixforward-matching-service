@@ -99,9 +99,9 @@ jobs:
           $env:OAUTH2_TEST_CUSTOMER_JWT = $env:MATCHED_CUSTOMER_JWT
           $env:OAUTH2_TEST_EXPECTED_OUTCOME = "MATCHED"
           & .\scripts\oauth2-runtime-smoke-test.ps1 @common -RepairRequestId "${{ inputs.matched_repair_request_id }}"
-          if ($LASTEXITCODE -ne 0) { throw "Live MATCHED acceptance failed." }
+          if (-not $?) { throw "Live MATCHED acceptance failed." }
 
           $env:OAUTH2_TEST_CUSTOMER_JWT = $env:NO_MATCH_CUSTOMER_JWT
           $env:OAUTH2_TEST_EXPECTED_OUTCOME = "NO_ELIGIBLE_PROVIDERS"
           & .\scripts\oauth2-runtime-smoke-test.ps1 @common -RepairRequestId "${{ inputs.no_match_repair_request_id }}"
-          if ($LASTEXITCODE -ne 0) { throw "Live NO_ELIGIBLE_PROVIDERS acceptance failed." }
+          if (-not $?) { throw "Live NO_ELIGIBLE_PROVIDERS acceptance failed." }
