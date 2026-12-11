@@ -1,0 +1,107 @@
+name: Matching Live R3 Acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      matched_repair_request_id:
+        description: READY_FOR_MATCHING request expected to produce MATCHED
+        required: true
+        type: string
+      no_match_repair_request_id:
+        description: READY_FOR_MATCHING request expected to produce NO_ELIGIBLE_PROVIDERS
+        required: true
+        type: string
+      product_category_id:
+        description: Product category UUID shared by the test requests
+        required: true
+        type: string
+      city:
+        description: Service city
+        required: true
+        type: string
+      state:
+        description: Service state
+        required: true
+        type: string
+      postal_code:
+        description: Service postal code (optional)
+        required: false
+        type: string
+      available_at:
+        description: ISO-8601 instant; blank defaults to current UTC time
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  live-cross-service-acceptance:
+    runs-on: self-hosted
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Verify live acceptance configuration
+        shell: pwsh
+        env:
+          MATCHING_OAUTH2_CLIENT_ID: ${{ secrets.MATCHING_OAUTH2_CLIENT_ID }}
+          MATCHING_OAUTH2_CLIENT_SECRET: ${{ secrets.MATCHING_OAUTH2_CLIENT_SECRET }}
+          OAUTH2_ISSUER: ${{ secrets.OAUTH2_ISSUER }}
+          MATCHED_CUSTOMER_JWT: ${{ secrets.MATCHED_CUSTOMER_JWT }}
+          NO_MATCH_CUSTOMER_JWT: ${{ secrets.NO_MATCH_CUSTOMER_JWT }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($name in @(
+            "MATCHING_OAUTH2_CLIENT_ID",
+            "MATCHING_OAUTH2_CLIENT_SECRET",
+            "OAUTH2_ISSUER",
+            "MATCHED_CUSTOMER_JWT",
+            "NO_MATCH_CUSTOMER_JWT"
+          )) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+              throw "Missing required repository secret: $name"
+            }
+          }
+          Write-Host "Live acceptance credentials are configured."
+      - name: Verify MATCHED and NO_ELIGIBLE_PROVIDERS through live services
+        shell: pwsh
+        env:
+          MATCHING_OAUTH2_CLIENT_ID: ${{ secrets.MATCHING_OAUTH2_CLIENT_ID }}
+          MATCHING_OAUTH2_CLIENT_SECRET: ${{ secrets.MATCHING_OAUTH2_CLIENT_SECRET }}
+          OAUTH2_ISSUER: ${{ secrets.OAUTH2_ISSUER }}
+          OAUTH2_AUDIENCE: ${{ vars.OAUTH2_AUDIENCE }}
+          MATCHED_CUSTOMER_JWT: ${{ secrets.MATCHED_CUSTOMER_JWT }}
+          NO_MATCH_CUSTOMER_JWT: ${{ secrets.NO_MATCH_CUSTOMER_JWT }}
+          IDENTITY_BASE_URL: ${{ vars.IDENTITY_BASE_URL }}
+          REPAIR_REQUEST_BASE_URL: ${{ vars.REPAIR_REQUEST_BASE_URL }}
+          PROVIDER_BASE_URL: ${{ vars.PROVIDER_BASE_URL }}
+          MATCHING_BASE_URL: ${{ vars.MATCHING_BASE_URL }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $identity = if ($env:IDENTITY_BASE_URL) { $env:IDENTITY_BASE_URL } else { "http://localhost:8081" }
+          $repair = if ($env:REPAIR_REQUEST_BASE_URL) { $env:REPAIR_REQUEST_BASE_URL } else { "http://localhost:8082" }
+          $provider = if ($env:PROVIDER_BASE_URL) { $env:PROVIDER_BASE_URL } else { "http://localhost:8083" }
+          $matching = if ($env:MATCHING_BASE_URL) { $env:MATCHING_BASE_URL } else { "http://localhost:8080" }
+          $common = @{
+            IdentityBaseUrl = $identity
+            RepairRequestBaseUrl = $repair
+            ProviderBaseUrl = $provider
+            MatchingBaseUrl = $matching
+            ProductCategoryId = "${{ inputs.product_category_id }}"
+            City = "${{ inputs.city }}"
+            State = "${{ inputs.state }}"
+            PostalCode = "${{ inputs.postal_code }}"
+          }
+          if ("${{ inputs.available_at }}") {
+            $common.AvailableAt = "${{ inputs.available_at }}"
+          }
+
+          $env:OAUTH2_TEST_CUSTOMER_JWT = $env:MATCHED_CUSTOMER_JWT
+          $env:OAUTH2_TEST_EXPECTED_OUTCOME = "MATCHED"
+          & .\scripts\oauth2-runtime-smoke-test.ps1 @common -RepairRequestId "${{ inputs.matched_repair_request_id }}"
+          if ($LASTEXITCODE -ne 0) { throw "Live MATCHED acceptance failed." }
+
+          $env:OAUTH2_TEST_CUSTOMER_JWT = $env:NO_MATCH_CUSTOMER_JWT
+          $env:OAUTH2_TEST_EXPECTED_OUTCOME = "NO_ELIGIBLE_PROVIDERS"
+          & .\scripts\oauth2-runtime-smoke-test.ps1 @common -RepairRequestId "${{ inputs.no_match_repair_request_id }}"
+          if ($LASTEXITCODE -ne 0) { throw "Live NO_ELIGIBLE_PROVIDERS acceptance failed." }
