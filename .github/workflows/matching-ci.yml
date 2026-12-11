@@ -198,13 +198,23 @@ jobs:
             }
             Write-Host "[PASS] Flyway migrations applied successfully ($migrationCount migrations)."
 
-            $unauthenticated = Invoke-WebRequest -Uri "http://127.0.0.1:18080/internal/v1/matching/repair-requests/00000000-0000-0000-0000-000000000001/providers/00000000-0000-0000-0000-000000000002" -SkipHttpErrorCheck
-            if ([int]$unauthenticated.StatusCode -ne 401) {
-              throw "Internal quotation eligibility endpoint should reject missing service token with HTTP 401; got $($unauthenticated.StatusCode)."
+            function Get-HttpStatus([string]$uri) {
+              try {
+                return [int](Invoke-WebRequest -UseBasicParsing -Uri $uri).StatusCode
+              } catch {
+                if ($_.Exception.Response) {
+                  return [int]$_.Exception.Response.StatusCode.value__
+                }
+                throw
+              }
             }
-            $customerRead = Invoke-WebRequest -Uri "http://127.0.0.1:18080/api/v1/matching/repair-requests/00000000-0000-0000-0000-000000000001" -SkipHttpErrorCheck
-            if ([int]$customerRead.StatusCode -ne 401) {
-              throw "Customer matching result endpoint should reject missing customer token with HTTP 401; got $($customerRead.StatusCode)."
+            $unauthenticatedStatus = Get-HttpStatus "http://127.0.0.1:18080/internal/v1/matching/repair-requests/00000000-0000-0000-0000-000000000001/providers/00000000-0000-0000-0000-000000000002"
+            if ($unauthenticatedStatus -ne 401) {
+              throw "Internal quotation eligibility endpoint should reject missing service token with HTTP 401; got $unauthenticatedStatus."
+            }
+            $customerReadStatus = Get-HttpStatus "http://127.0.0.1:18080/api/v1/matching/repair-requests/00000000-0000-0000-0000-000000000001"
+            if ($customerReadStatus -ne 401) {
+              throw "Customer matching result endpoint should reject missing customer token with HTTP 401; got $customerReadStatus."
             }
             Write-Host "[PASS] Docker image built; PostgreSQL and RabbitMQ containers healthy; Matching container healthy; protected APIs reject anonymous callers."
           } finally {
