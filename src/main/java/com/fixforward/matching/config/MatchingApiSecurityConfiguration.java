@@ -49,6 +49,8 @@ public class MatchingApiSecurityConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/provider/matching/**")
+                            .hasRole("PROVIDER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/matching/repair-requests/**")
                             .hasRole("CUSTOMER")
                         .anyRequest().authenticated())
