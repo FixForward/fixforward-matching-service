@@ -27,11 +27,11 @@ public class ProviderMatchingInboxController {
     public List<ProviderRepairRequestMatchResponse> getInbox(
             @AuthenticationPrincipal Jwt jwt) {
         if (jwt == null) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated provider identity is missing");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                    "Authenticated provider identity is missing");
         }
-        String roleClaim = jwt.getClaimAsStringList("roles") == null
-                ? "" : String.join(",", jwt.getClaimAsStringList("roles"));
-        if (!roleClaim.contains("ROLE_PROVIDER") && !roleClaim.equals("PROVIDER")) {
+        List<String> roles = jwt.getClaimAsStringList("roles");
+        if (roles == null || (!roles.contains("ROLE_PROVIDER") && !roles.contains("PROVIDER"))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Provider role is required");
         }
         String providerIdClaim = jwt.getClaimAsString("providerId");
