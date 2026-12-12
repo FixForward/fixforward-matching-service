@@ -5,27 +5,33 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fixforward.matching.client.ProviderRepairRequestDetails;
+import com.fixforward.matching.client.RepairRequestMatchingSnapshotClient;
 import com.fixforward.matching.entity.MatchingResultEntity;
 import com.fixforward.matching.repository.MatchingResultRepository;
 import org.junit.jupiter.api.Test;
 
 class ProviderMatchingInboxServiceTest {
     private final MatchingResultRepository repository = mock(MatchingResultRepository.class);
+    private final RepairRequestMatchingSnapshotClient requestDetailsClient =
+            mock(RepairRequestMatchingSnapshotClient.class);
     private final ProviderMatchingInboxService service =
-            new ProviderMatchingInboxService(repository, new ObjectMapper());
+            new ProviderMatchingInboxService(repository, new ObjectMapper(), requestDetailsClient);
 
     @Test
-    void returnsOnlyCandidatesForAuthenticatedProvider() {
+    void returnsOnlyCandidatesForAuthenticatedProviderWithAuthorisedRequestDetails() {
         UUID providerId = UUID.randomUUID();
         UUID otherProviderId = UUID.randomUUID();
         UUID requestId = UUID.randomUUID();
+        UUID assessmentId = UUID.randomUUID();
         MatchingResultEntity matched = mock(MatchingResultEntity.class);
         when(matched.getRepairRequestId()).thenReturn(requestId);
-        when(matched.getAssessmentId()).thenReturn(UUID.randomUUID());
+        when(matched.getAssessmentId()).thenReturn(assessmentId);
         when(matched.getOutcome()).thenReturn("MATCHED");
         when(matched.getRankingVersion()).thenReturn(1);
         when(matched.getEvaluatedAt()).thenReturn(Instant.parse("2026-12-12T10:00:00Z"));
@@ -36,6 +42,14 @@ class ProviderMatchingInboxServiceTest {
                 ]}
                 """.formatted(providerId, UUID.randomUUID(), otherProviderId, UUID.randomUUID()));
         when(repository.findAllByOutcomeOrderByEvaluatedAtDesc("MATCHED")).thenReturn(List.of(matched));
+        var details = new ProviderRepairRequestDetails(
+                requestId, UUID.randomUUID(), UUID.randomUUID(), assessmentId, "DRAIN_FAILURE",
+                List.of("Plumbing"), new ProviderRepairRequestDetails.ServiceLocation(
+                        "Hyderabad", "Telangana", "500001", "IN"),
+                new ProviderRepairRequestDetails.FaultDetails(
+                        UUID.randomUUID(), "Washer does not drain", "E21", "Humming noise"),
+                List.of(UUID.randomUUID()), LocalDateTime.now(), LocalDateTime.now());
+        when(requestDetailsClient.getProviderDetails(requestId)).thenReturn(details);
 
         var inbox = service.getInbox(providerId);
 
@@ -43,17 +57,21 @@ class ProviderMatchingInboxServiceTest {
         assertEquals(requestId, inbox.get(0).repairRequestId());
         assertEquals(providerId.toString(), inbox.get(0).candidate().path("providerId").asText());
         assertEquals("My Provider", inbox.get(0).candidate().path("providerName").asText());
+        assertEquals("Washer does not drain",
+                inbox.get(0).requestDetails().faultDetails().faultDescription());
+        verify(requestDetailsClient).getProviderDetails(requestId);
     }
 
     @Test
     void doesNotExposeNoEligibleProviderResults() {
         when(repository.findAllByOutcomeOrderByEvaluatedAtDesc("MATCHED")).thenReturn(List.of());
         assertEquals(List.of(), service.getInbox(UUID.randomUUID()));
+        verifyNoInteractions(requestDetailsClient);
     }
 
     @Test
     void rejectsMissingProviderIdentity() {
         assertThrows(IllegalArgumentException.class, () -> service.getInbox(null));
-        verifyNoInteractions(repository);
+        verifyNoInteractions(repository, requestDetailsClient);
     }
 }
