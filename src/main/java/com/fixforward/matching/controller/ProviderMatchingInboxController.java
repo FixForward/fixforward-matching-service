@@ -3,6 +3,7 @@ package com.fixforward.matching.controller;
 import java.util.List;
 import java.util.UUID;
 
+import com.fixforward.matching.client.ProviderIdentityClient;
 import com.fixforward.matching.dto.ProviderRepairRequestMatchResponse;
 import com.fixforward.matching.service.ProviderMatchingInboxService;
 import org.springframework.http.HttpStatus;
@@ -13,14 +14,18 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Provider-only inbox derived from the authenticated provider's signed Identity claim. */
+/** Provider-only inbox derived from the authenticated account's Provider Service profile. */
 @RestController
 @RequestMapping("/api/v1/provider/matching/repair-requests")
 public class ProviderMatchingInboxController {
     private final ProviderMatchingInboxService inboxService;
+    private final ProviderIdentityClient providerIdentityClient;
 
-    public ProviderMatchingInboxController(ProviderMatchingInboxService inboxService) {
+    public ProviderMatchingInboxController(
+            ProviderMatchingInboxService inboxService,
+            ProviderIdentityClient providerIdentityClient) {
         this.inboxService = inboxService;
+        this.providerIdentityClient = providerIdentityClient;
     }
 
     @GetMapping
@@ -34,16 +39,7 @@ public class ProviderMatchingInboxController {
         if (roles == null || (!roles.contains("ROLE_PROVIDER") && !roles.contains("PROVIDER"))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Provider role is required");
         }
-        String providerIdClaim = jwt.getClaimAsString("providerId");
-        if (providerIdClaim == null || providerIdClaim.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Identity token is not linked to a provider profile");
-        }
-        try {
-            return inboxService.getInbox(UUID.fromString(providerIdClaim));
-        } catch (IllegalArgumentException exception) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
-                    "Authenticated token contains an invalid provider identity");
-        }
+        UUID providerId = providerIdentityClient.getProviderId(jwt.getTokenValue());
+        return inboxService.getInbox(providerId);
     }
 }
