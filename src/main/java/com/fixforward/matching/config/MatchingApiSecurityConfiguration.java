@@ -90,6 +90,7 @@ public class MatchingApiSecurityConfiguration {
                             .hasRole("PROVIDER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/matching/repair-requests/**")
                             .hasRole("CUSTOMER")
+                        .requestMatchers("/internal/v1/**").denyAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.decoder(decoder).jwtAuthenticationConverter(authentication)));
