@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -21,7 +22,7 @@ public class HttpRepairRequestMatchingSnapshotClient
 
     private final RestClient restClient;
 
-    public HttpRepairRequestMatchingSnapshotClient(RestClient repairRequestRestClient) {
+    public HttpRepairRequestMatchingSnapshotClient(@Qualifier("repairRequestRestClient") RestClient repairRequestRestClient) {
         this.restClient = repairRequestRestClient;
     }
 
