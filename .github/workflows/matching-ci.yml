@@ -191,6 +191,10 @@ jobs:
               docker logs $app
               throw "Matching Service container did not report UP."
             }
+            $uid = docker exec $app id -u
+            if ($LASTEXITCODE -ne 0 -or $uid.Trim() -ne "10001") {
+              throw "Matching Service must run as non-root uid 10001; actual uid was '$uid'."
+            }
             $migrationCount = docker exec $postgres psql -U matching_user -d matching_db -tAc "SELECT COUNT(*) FROM flyway_schema_history WHERE success = true"
             if ($LASTEXITCODE -ne 0 -or [int]$migrationCount -lt 4) {
               docker logs $app
