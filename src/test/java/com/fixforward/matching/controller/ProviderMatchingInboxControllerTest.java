@@ -8,7 +8,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import com.fixforward.matching.service.ProviderMatchingInboxService;
+import com.fixforward.matching.service.ProviderMatchingInboxService;\nimport com.fixforward.matching.client.ProviderIdentityClient;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
