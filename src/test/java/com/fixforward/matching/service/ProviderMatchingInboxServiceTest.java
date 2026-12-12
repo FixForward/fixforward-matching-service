@@ -67,9 +67,9 @@ class ProviderMatchingInboxServiceTest {
         when(productSnapshotClient.getSnapshot(productId)).thenReturn(new ProviderProductSnapshot(
                 productId, "Washing machine", "Front load", UUID.randomUUID(), "Laundry",
                 UUID.randomUUID(), "EcoWash 8kg", "EW-800", "FixBrand", null, null, "Manufacturer", "ACTIVE"));
-        when(documentPreviewClient.getPreview(documentId)).thenReturn(new ProviderDocumentPreview(
+        when(documentPreviewClient.getPreview(documentId)).thenReturn(java.util.Optional.of(new ProviderDocumentPreview(
                 documentId, "REPAIR_PHOTO", "repair.jpg", "image/jpeg", 100L,
-                "https://storage.example.test/preview", Instant.now().plusSeconds(300)));
+                "https://storage.example.test/preview", Instant.now().plusSeconds(300))));
         when(assessmentClient.getAssessment(assessmentId, requestId)).thenReturn(new ProviderRepairAssessment(
                 assessmentId, requestId, "2", Instant.now(), new ProviderRepairAssessment.AssessmentFields(
                 "Washer drain failure", List.of(new ProviderRepairAssessment.PossibleCause(
