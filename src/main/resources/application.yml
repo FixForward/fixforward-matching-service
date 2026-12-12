@@ -58,5 +58,7 @@ matching:
       base-url: ${PRODUCT_SERVICE_URL:http://localhost:8082}
     document:
       base-url: ${DOCUMENT_SERVICE_URL:http://localhost:8089}
+    ai:
+      base-url: ${AI_SERVICE_URL:http://localhost:8084}
     oauth2:
       registration-id: ${MATCHING_OAUTH2_REGISTRATION_ID:matching-service}
