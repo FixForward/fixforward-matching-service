@@ -1,0 +1,72 @@
+services:
+  matching-postgres:
+    image: postgres:16-alpine
+    container_name: fixforward-matching-postgres
+    environment:
+      POSTGRES_DB: matching_db
+      POSTGRES_USER: matching_user
+      POSTGRES_PASSWORD: ${MATCHING_DB_PASSWORD:?Set MATCHING_DB_PASSWORD in .env}
+    ports:
+      - "5433:5432"
+    volumes:
+      - matching-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U matching_user -d matching_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  matching-rabbitmq:
+    image: rabbitmq:4-management
+    container_name: fixforward-matching-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-matching}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+    volumes:
+      - matching-rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  matching-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: fixforward-matching-service
+    depends_on:
+      matching-postgres:
+        condition: service_healthy
+      matching-rabbitmq:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8080
+      MATCHING_DB_URL: jdbc:postgresql://matching-postgres:5432/matching_db
+      MATCHING_DB_USERNAME: matching_user
+      MATCHING_DB_PASSWORD: ${MATCHING_DB_PASSWORD:?Set MATCHING_DB_PASSWORD in .env}
+      RABBITMQ_HOST: matching-rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-matching}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      MATCHING_OAUTH2_CLIENT_ID: ${MATCHING_OAUTH2_CLIENT_ID:?Set MATCHING_OAUTH2_CLIENT_ID in .env}
+      MATCHING_OAUTH2_CLIENT_SECRET: ${MATCHING_OAUTH2_CLIENT_SECRET:?Set MATCHING_OAUTH2_CLIENT_SECRET in .env}
+      OAUTH2_TOKEN_URI: ${OAUTH2_TOKEN_URI:-http://host.docker.internal:8081/oauth2/token}
+      IDENTITY_JWKS_URI: ${IDENTITY_JWKS_URI:-http://host.docker.internal:8081/oauth2/jwks}
+      IDENTITY_ISSUER: ${IDENTITY_ISSUER:-http://localhost:8081}
+      OAUTH2_AUDIENCE: ${OAUTH2_AUDIENCE:-fixforward-internal-services}
+      REPAIR_REQUEST_SERVICE_URL: ${REPAIR_REQUEST_SERVICE_URL:-http://host.docker.internal:8082}
+      PROVIDER_SERVICE_URL: ${PROVIDER_SERVICE_URL:-http://host.docker.internal:8083}
+    ports:
+      - "8080:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+volumes:
+  matching-postgres-data:
+  matching-rabbitmq-data:
