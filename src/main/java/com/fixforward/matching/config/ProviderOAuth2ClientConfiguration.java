@@ -70,4 +70,24 @@ public class ProviderOAuth2ClientConfiguration {
         }).build();
     }
 
+    @Bean
+    RestClient aiRestClient(
+            RestClient.Builder builder,
+            OAuth2AuthorizedClientManager authorizedClientManager,
+            @Value("${matching.clients.ai.base-url}") String baseUrl,
+            @Value("${matching.clients.oauth2.registration-id:matching-service}") String registrationId) {
+        return builder.baseUrl(baseUrl).requestInterceptor((request, body, execution) -> {
+            var authorizedClient = authorizedClientManager.authorize(
+                    OAuth2AuthorizeRequest.withClientRegistrationId(registrationId)
+                            .principal("fixforward-matching-service")
+                            .build());
+            if (authorizedClient == null || authorizedClient.getAccessToken() == null) {
+                throw new IllegalStateException(
+                        "Unable to obtain the Matching Service client-credentials access token.");
+            }
+            request.getHeaders().setBearerAuth(authorizedClient.getAccessToken().getTokenValue());
+            return execution.execute(request, body);
+        }).build();
+    }
+
 }
