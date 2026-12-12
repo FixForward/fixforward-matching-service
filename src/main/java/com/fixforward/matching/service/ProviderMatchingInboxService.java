@@ -11,6 +11,8 @@ import com.fixforward.matching.client.ProviderProductSnapshot;
 import com.fixforward.matching.client.ProductProviderSnapshotClient;
 import com.fixforward.matching.client.DocumentProviderPreviewClient;
 import com.fixforward.matching.client.ProviderDocumentPreview;
+import com.fixforward.matching.client.AssessmentProviderSnapshotClient;
+import com.fixforward.matching.client.ProviderRepairAssessment;
 import com.fixforward.matching.client.RepairRequestMatchingSnapshotClient;
 import com.fixforward.matching.dto.ProviderRepairRequestMatchResponse;
 import com.fixforward.matching.entity.MatchingResultEntity;
@@ -25,18 +27,21 @@ public class ProviderMatchingInboxService {
     private final RepairRequestMatchingSnapshotClient requestDetailsClient;
     private final ProductProviderSnapshotClient productSnapshotClient;
     private final DocumentProviderPreviewClient documentPreviewClient;
+    private final AssessmentProviderSnapshotClient assessmentClient;
 
     public ProviderMatchingInboxService(
             MatchingResultRepository repository,
             ObjectMapper objectMapper,
             RepairRequestMatchingSnapshotClient requestDetailsClient,
             ProductProviderSnapshotClient productSnapshotClient,
-            DocumentProviderPreviewClient documentPreviewClient) {
+            DocumentProviderPreviewClient documentPreviewClient,
+            AssessmentProviderSnapshotClient assessmentClient) {
         this.repository = repository;
         this.objectMapper = objectMapper;
         this.requestDetailsClient = requestDetailsClient;
         this.productSnapshotClient = productSnapshotClient;
         this.documentPreviewClient = documentPreviewClient;
+        this.assessmentClient = assessmentClient;
     }
 
     public List<ProviderRepairRequestMatchResponse> getInbox(UUID providerId) {
@@ -50,6 +55,7 @@ public class ProviderMatchingInboxService {
                 ProviderRepairRequestDetails details = null;
                 ProviderProductSnapshot product = null;
                 List<ProviderDocumentPreview> attachmentPreviews = null;
+                ProviderRepairAssessment assessment = null;
                 for (JsonNode candidate : candidates) {
                     if (providerId.toString().equals(candidate.path("providerId").asText())) {
                         if (details == null) {
@@ -57,10 +63,12 @@ public class ProviderMatchingInboxService {
                             product = productSnapshotClient.getSnapshot(details.productId());
                             attachmentPreviews = details.attachmentDocumentIds().stream()
                                     .map(documentPreviewClient::getPreview).toList();
+                            assessment = assessmentClient.getAssessment(
+                                    entity.getAssessmentId(), entity.getRepairRequestId());
                         }
                         response.add(new ProviderRepairRequestMatchResponse(
                                 entity.getRepairRequestId(), entity.getAssessmentId(), entity.getOutcome(),
-                                entity.getRankingVersion(), entity.getEvaluatedAt(), candidate.deepCopy(), details, product, attachmentPreviews));
+                                entity.getRankingVersion(), entity.getEvaluatedAt(), candidate.deepCopy(), details, product, attachmentPreviews, assessment));
                     }
                 }
             } catch (Exception exception) {
