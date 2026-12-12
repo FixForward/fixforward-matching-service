@@ -51,7 +51,7 @@ matching:
     dead-letter-routing-key: matching.repair-request-ready.dead
   clients:
     repair-request:
-      base-url: ${REPAIR_REQUEST_SERVICE_URL:http://localhost:8082}
+      base-url: ${REPAIR_REQUEST_SERVICE_URL:http://localhost:8081}
     provider:
       base-url: ${PROVIDER_SERVICE_URL:http://localhost:8083}
     product:
