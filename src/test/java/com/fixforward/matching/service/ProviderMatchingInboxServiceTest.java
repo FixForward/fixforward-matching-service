@@ -13,6 +13,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fixforward.matching.client.ProviderRepairRequestDetails;
 import com.fixforward.matching.client.ProviderProductSnapshot;
 import com.fixforward.matching.client.ProductProviderSnapshotClient;
+import com.fixforward.matching.client.DocumentProviderPreviewClient;
+import com.fixforward.matching.client.ProviderDocumentPreview;
 import com.fixforward.matching.client.RepairRequestMatchingSnapshotClient;
 import com.fixforward.matching.entity.MatchingResultEntity;
 import com.fixforward.matching.repository.MatchingResultRepository;
@@ -24,8 +26,10 @@ class ProviderMatchingInboxServiceTest {
             mock(RepairRequestMatchingSnapshotClient.class);
     private final ProductProviderSnapshotClient productSnapshotClient =
             mock(ProductProviderSnapshotClient.class);
+    private final DocumentProviderPreviewClient documentPreviewClient =
+            mock(DocumentProviderPreviewClient.class);
     private final ProviderMatchingInboxService service =
-            new ProviderMatchingInboxService(repository, new ObjectMapper(), requestDetailsClient, productSnapshotClient);
+            new ProviderMatchingInboxService(repository, new ObjectMapper(), requestDetailsClient, productSnapshotClient, documentPreviewClient);
 
     @Test
     void returnsOnlyCandidatesForAuthenticatedProviderWithAuthorisedRequestDetails() {
@@ -47,17 +51,21 @@ class ProviderMatchingInboxServiceTest {
                 """.formatted(providerId, UUID.randomUUID(), otherProviderId, UUID.randomUUID()));
         when(repository.findAllByOutcomeOrderByEvaluatedAtDesc("MATCHED")).thenReturn(List.of(matched));
         UUID productId = UUID.randomUUID();
+        UUID documentId = UUID.randomUUID();
         var details = new ProviderRepairRequestDetails(
                 requestId, productId, UUID.randomUUID(), assessmentId, "DRAIN_FAILURE",
                 List.of("Plumbing"), new ProviderRepairRequestDetails.ServiceLocation(
                         "Hyderabad", "Telangana", "500001", "IN"),
                 new ProviderRepairRequestDetails.FaultDetails(
                         UUID.randomUUID(), "Washer does not drain", "E21", "Humming noise"),
-                List.of(UUID.randomUUID()), LocalDateTime.now(), LocalDateTime.now());
+                List.of(documentId), LocalDateTime.now(), LocalDateTime.now());
         when(requestDetailsClient.getProviderDetails(requestId)).thenReturn(details);
         when(productSnapshotClient.getSnapshot(productId)).thenReturn(new ProviderProductSnapshot(
                 productId, "Washing machine", "Front load", UUID.randomUUID(), "Laundry",
                 UUID.randomUUID(), "EcoWash 8kg", "EW-800", "FixBrand", null, null, "Manufacturer", "ACTIVE"));
+        when(documentPreviewClient.getPreview(documentId)).thenReturn(new ProviderDocumentPreview(
+                documentId, "REPAIR_PHOTO", "repair.jpg", "image/jpeg", 100L,
+                "https://storage.example.test/preview", Instant.now().plusSeconds(300)));
 
         var inbox = service.getInbox(providerId);
 
@@ -69,6 +77,7 @@ class ProviderMatchingInboxServiceTest {
                 inbox.get(0).requestDetails().faultDetails().faultDescription());
         assertEquals("FixBrand", inbox.get(0).product().brandName());
         assertEquals("ACTIVE", inbox.get(0).product().warrantyStatus());
+        assertEquals("https://storage.example.test/preview", inbox.get(0).attachmentPreviews().get(0).previewUrl());
         verify(requestDetailsClient).getProviderDetails(requestId);
     }
 
@@ -76,12 +85,12 @@ class ProviderMatchingInboxServiceTest {
     void doesNotExposeNoEligibleProviderResults() {
         when(repository.findAllByOutcomeOrderByEvaluatedAtDesc("MATCHED")).thenReturn(List.of());
         assertEquals(List.of(), service.getInbox(UUID.randomUUID()));
-        verifyNoInteractions(requestDetailsClient, productSnapshotClient);
+        verifyNoInteractions(requestDetailsClient, productSnapshotClient, documentPreviewClient);
     }
 
     @Test
     void rejectsMissingProviderIdentity() {
         assertThrows(IllegalArgumentException.class, () -> service.getInbox(null));
-        verifyNoInteractions(repository, requestDetailsClient, productSnapshotClient);
+        verifyNoInteractions(repository, requestDetailsClient, productSnapshotClient, documentPreviewClient);
     }
 }
