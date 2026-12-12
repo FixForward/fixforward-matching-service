@@ -9,6 +9,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fixforward.matching.client.ProviderRepairRequestDetails;
 import com.fixforward.matching.client.ProviderProductSnapshot;
 import com.fixforward.matching.client.ProductProviderSnapshotClient;
+import com.fixforward.matching.client.DocumentProviderPreviewClient;
+import com.fixforward.matching.client.ProviderDocumentPreview;
 import com.fixforward.matching.client.RepairRequestMatchingSnapshotClient;
 import com.fixforward.matching.dto.ProviderRepairRequestMatchResponse;
 import com.fixforward.matching.entity.MatchingResultEntity;
@@ -22,16 +24,19 @@ public class ProviderMatchingInboxService {
     private final ObjectMapper objectMapper;
     private final RepairRequestMatchingSnapshotClient requestDetailsClient;
     private final ProductProviderSnapshotClient productSnapshotClient;
+    private final DocumentProviderPreviewClient documentPreviewClient;
 
     public ProviderMatchingInboxService(
             MatchingResultRepository repository,
             ObjectMapper objectMapper,
             RepairRequestMatchingSnapshotClient requestDetailsClient,
-            ProductProviderSnapshotClient productSnapshotClient) {
+            ProductProviderSnapshotClient productSnapshotClient,
+            DocumentProviderPreviewClient documentPreviewClient) {
         this.repository = repository;
         this.objectMapper = objectMapper;
         this.requestDetailsClient = requestDetailsClient;
         this.productSnapshotClient = productSnapshotClient;
+        this.documentPreviewClient = documentPreviewClient;
     }
 
     public List<ProviderRepairRequestMatchResponse> getInbox(UUID providerId) {
@@ -44,15 +49,18 @@ public class ProviderMatchingInboxService {
                 if (!candidates.isArray()) continue;
                 ProviderRepairRequestDetails details = null;
                 ProviderProductSnapshot product = null;
+                List<ProviderDocumentPreview> attachmentPreviews = null;
                 for (JsonNode candidate : candidates) {
                     if (providerId.toString().equals(candidate.path("providerId").asText())) {
                         if (details == null) {
                             details = requestDetailsClient.getProviderDetails(entity.getRepairRequestId());
                             product = productSnapshotClient.getSnapshot(details.productId());
+                            attachmentPreviews = details.attachmentDocumentIds().stream()
+                                    .map(documentPreviewClient::getPreview).toList();
                         }
                         response.add(new ProviderRepairRequestMatchResponse(
                                 entity.getRepairRequestId(), entity.getAssessmentId(), entity.getOutcome(),
-                                entity.getRankingVersion(), entity.getEvaluatedAt(), candidate.deepCopy(), details, product));
+                                entity.getRankingVersion(), entity.getEvaluatedAt(), candidate.deepCopy(), details, product, attachmentPreviews));
                     }
                 }
             } catch (Exception exception) {
