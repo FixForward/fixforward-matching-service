@@ -33,7 +33,7 @@ spring:
             scope: matching.read
         provider:
           matching-issuer:
-            token-uri: ${OAUTH2_TOKEN_URI:http://localhost:8081/oauth2/token}
+            token-uri: ${OAUTH2_TOKEN_URI:http://localhost:8080/oauth2/token}
 management:
   endpoints:
     web:
@@ -51,8 +51,14 @@ matching:
     dead-letter-routing-key: matching.repair-request-ready.dead
   clients:
     repair-request:
-      base-url: ${REPAIR_REQUEST_SERVICE_URL:http://localhost:8082}
+      base-url: ${REPAIR_REQUEST_SERVICE_URL:http://localhost:8081}
     provider:
       base-url: ${PROVIDER_SERVICE_URL:http://localhost:8083}
+    product:
+      base-url: ${PRODUCT_SERVICE_URL:http://localhost:8082}
+    document:
+      base-url: ${DOCUMENT_SERVICE_URL:http://localhost:8089}
+    ai:
+      base-url: ${AI_SERVICE_URL:http://localhost:8084}
     oauth2:
       registration-id: ${MATCHING_OAUTH2_REGISTRATION_ID:matching-service}

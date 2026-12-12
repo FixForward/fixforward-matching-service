@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -21,7 +22,7 @@ public class HttpRepairRequestMatchingSnapshotClient
 
     private final RestClient restClient;
 
-    public HttpRepairRequestMatchingSnapshotClient(RestClient repairRequestRestClient) {
+    public HttpRepairRequestMatchingSnapshotClient(@Qualifier("repairRequestRestClient") RestClient repairRequestRestClient) {
         this.restClient = repairRequestRestClient;
     }
 
@@ -56,6 +57,37 @@ public class HttpRepairRequestMatchingSnapshotClient
             throw new RepairRequestSnapshotException(
                     HttpStatusCode.valueOf(503),
                     "Repair Request Service could not be reached or returned an unreadable response.",
+                    exception);
+        }
+    }
+
+
+    @Override
+    public ProviderRepairRequestDetails getProviderDetails(UUID repairRequestId) {
+        if (repairRequestId == null) {
+            throw new IllegalArgumentException("repairRequestId must not be null");
+        }
+        try {
+            ProviderRepairRequestDetails details = restClient.get()
+                    .uri("/internal/v1/repair-requests/{repairRequestId}/provider-details", repairRequestId)
+                    .retrieve()
+                    .body(ProviderRepairRequestDetails.class);
+            if (details == null || !repairRequestId.equals(details.repairRequestId())) {
+                throw new RepairRequestSnapshotException(
+                        HttpStatusCode.valueOf(502),
+                        "Repair Request Service returned an empty or mismatched provider detail snapshot.");
+            }
+            return details;
+        } catch (RestClientResponseException exception) {
+            throw new RepairRequestSnapshotException(
+                    exception.getStatusCode(),
+                    "Repair Request Service rejected the provider detail request (HTTP "
+                            + exception.getStatusCode().value() + ").",
+                    exception);
+        } catch (RestClientException exception) {
+            throw new RepairRequestSnapshotException(
+                    HttpStatusCode.valueOf(503),
+                    "Repair Request Service could not be reached for provider details.",
                     exception);
         }
     }

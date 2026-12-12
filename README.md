@@ -94,3 +94,15 @@ Optional Actions variables:
 - `OAUTH2_AUDIENCE` (default `fixforward-internal-services`)
 
 Dispatch **Matching Live R3 Acceptance** with both repair-request UUIDs, product-category UUID, city/state and optional postal code/availability instant. Customer JWTs are time-limited; set fresh owner tokens immediately before dispatch and rotate/remove the temporary secrets afterwards. A successful run verifies Identity token issuance and JWKS signature/claims, authenticated Repair Request snapshot and Provider candidate reads, rejection of invalid credentials/tokens, and both customer-owned Matching results. This live workflow must pass before claiming cross-service R3 E2E complete.
+
+
+## Provider matching inbox (R9)
+
+Authenticated provider accounts can retrieve only the ranked technician candidates that belong to their linked provider profile:
+
+`GET /api/v1/provider/matching/repair-requests`
+
+The endpoint is provider-role-only. It forwards the signed Identity bearer token to Provider Service `GET /api/providers/me`, which maps the authenticated account subject to the provider profile ID. It does not require or trust a browser-supplied provider ID. It returns one entry per matching technician candidate, containing the provider's candidate record, authorised repair-request details, product/model/brand/warranty snapshot, validated AI assessment and five-minute repair photo/video preview URLs. Other providers' candidates and customer identity/contact data are not returned. `NO_ELIGIBLE_PROVIDERS` outcomes do not appear in a provider inbox. The endpoint is read-only; quotation submission remains a separate Quotation Service operation. The API Gateway's existing `/api/v1/matching/**` route must also route `/api/v1/provider/matching/**` to Matching Service; see the Gateway R9 follow-up note.
+The provider inbox resolves the provider profile by forwarding the signed Identity bearer token to Provider Service `GET /api/providers/me`; it does not depend on a `providerId` JWT claim (Identity tokens currently carry `userId` and `roles`). Provider Service must have RS256 Identity user-token validation enabled and the correct Identity JWKS URI, issuer and `fixforward-api` audience configured. The matching API accepts the production RS256 Identity user token as well as the legacy HS256 token path.
+
+The provider inbox fetches the provider-safe repair snapshot from Repair Request Service, product/model/brand/warranty from Product Service, validated AI assessment from AI Service and short-lived S3 preview URLs from Document Service. These internal calls use the Matching Service machine credential with `matching.read`. The public provider response is assembled only after filtering persisted candidates to the provider ID resolved through Provider Service. Customer IDs/contact details, prompts, model-provider metadata and serial numbers are not returned. Document preview links expire after five minutes; `S3_PRESIGNED_ENDPOINT` must be reachable by provider browsers.

@@ -15,6 +15,8 @@ public interface MatchingResultRepository extends JpaRepository<MatchingResultEn
 
     Optional<MatchingResultEntity> findByRepairRequestIdAndCustomerId(UUID repairRequestId, UUID customerId);
 
+    java.util.List<MatchingResultEntity> findAllByOutcomeOrderByEvaluatedAtDesc(String outcome);
+
     /**
      * Atomic one-row-per-repair-request upsert. Ownership is replaced from the
      * authoritative Repair Request snapshot whenever a newer assessment is processed.
