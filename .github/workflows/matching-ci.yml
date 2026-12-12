@@ -2,9 +2,10 @@ name: Matching Service CI
 
 on:
   push:
-    branches: [main, "feature/**", "fix/**"]
+    branches: [main, "feature/**", "fix/**", "r3/**"]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,219 +15,110 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    runs-on: self-hosted
+  verify:
+    name: Maven tests and Docker runtime acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
-      - name: Add Docker Desktop CLI to PATH
-        shell: powershell
-        run: |
-          $machinePathCandidates = [Environment]::GetEnvironmentVariable("Path", "Machine") -split ";" |
-            Where-Object { $_ -and $_ -match "Docker" }
-          $dockerCandidates = @(
-            "$env:ProgramFiles\Docker\Docker\resources\bin",
-            "$env:ProgramFiles\Docker\Docker\resources",
-            "$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin"
-          ) + $machinePathCandidates
-          $dockerCli = $dockerCandidates | Where-Object { Test-Path (Join-Path $_ "docker.exe") } | Select-Object -First 1
-          if (-not $dockerCli) {
-            throw "Docker CLI was not found in the standard Docker Desktop locations."
-          }
-          Add-Content -Path $env:GITHUB_PATH -Value $dockerCli
-          $env:PATH = "$dockerCli;$env:PATH"
-          & (Join-Path $dockerCli "docker.exe") version --format "Docker CLI {{.Client.Version}}"
-      - name: Ensure Docker or a Docker-compatible container engine is available
-        shell: powershell
-        run: |
-          $ErrorActionPreference = "Continue"
-          $engineReady = $false
-          & docker info 2>&1 | Out-Null
-          if ($LASTEXITCODE -eq 0) { $engineReady = $true }
+      - uses: actions/checkout@v4
 
-          if (-not $engineReady) {
-            $dockerService = Get-Service -Name "com.docker.service" -ErrorAction SilentlyContinue
-            if ($dockerService -and $dockerService.Status -ne "Running") {
-              try { Start-Service -Name "com.docker.service" -ErrorAction Stop } catch { Write-Warning "Could not start com.docker.service: $_" }
-            }
-
-            $desktopCandidates = @(
-              "$env:ProgramFiles\Docker\Docker\Docker Desktop.exe",
-              "$env:LOCALAPPDATA\Programs\Docker\Docker\Docker Desktop.exe"
-            )
-            $desktop = $desktopCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-            if ($desktop -and -not (Get-Process -Name "Docker Desktop" -ErrorAction SilentlyContinue)) {
-              try { Start-Process -FilePath $desktop } catch { Write-Warning "Could not launch Docker Desktop: $_" }
-            }
-
-            $contexts = & docker context ls --format "{{.Name}}" 2>&1
-            if ($contexts -contains "desktop-linux") {
-              & docker context use desktop-linux 2>&1 | Write-Host
-            }
-
-            for ($attempt = 0; $attempt -lt 90; $attempt++) {
-              & docker info 2>&1 | Out-Null
-              if ($LASTEXITCODE -eq 0) { $engineReady = $true; break }
-              Start-Sleep -Seconds 2
-            }
-          }
-
-          if (-not $engineReady) {
-            $podman = Get-Command podman -ErrorAction SilentlyContinue
-            if ($podman) {
-              Write-Host "Docker Desktop unavailable; trying Podman machine as a Docker-compatible container engine."
-              & podman machine start 2>&1 | Write-Host
-              $connectionsRaw = & podman system connection list --format json 2>&1
-              if ($LASTEXITCODE -eq 0) {
-                try {
-                  $connections = $connectionsRaw | ConvertFrom-Json
-                  $connection = $connections | Where-Object { $_.Default -eq $true } | Select-Object -First 1
-                  if ($connection -and $connection.URI) {
-                    $env:DOCKER_HOST = $connection.URI
-                    Write-Host "Using Podman Docker API endpoint."
-                  }
-                } catch { Write-Warning "Could not resolve Podman Docker API endpoint: $_" }
-              }
-              & docker info 2>&1 | Out-Null
-              if ($LASTEXITCODE -eq 0) { $engineReady = $true }
-            }
-          }
-
-          if (-not $engineReady) {
-            Write-Host "Docker executable: $((Get-Command docker -ErrorAction SilentlyContinue).Source)"
-            Write-Host "Docker Desktop service:"
-            Get-Service -Name "com.docker.service" -ErrorAction SilentlyContinue | Format-List Name,Status,StartType
-            Write-Host "Docker Desktop processes:"
-            Get-Process -Name "Docker Desktop" -ErrorAction SilentlyContinue | Format-Table ProcessName,Id
-            Write-Host "Docker contexts:"
-            & docker context ls 2>&1 | Write-Host
-            throw "No running Docker-compatible container engine. Testcontainers must not be silently skipped; install/start Docker Desktop or Podman on the self-hosted runner."
-          }
-
-          & docker info --format "Container engine: {{.ServerVersion}}"
-          if ($LASTEXITCODE -ne 0) { throw "Container engine preflight failed." }
       - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
           cache: maven
-      - name: Run tests
-        shell: powershell
-        run: mvn -B -ntp verify
 
-      - name: Build and smoke-test Docker runtime with PostgreSQL and RabbitMQ
-        shell: powershell
+      - name: Run unit and integration tests
+        run: mvn --batch-mode --no-transfer-progress clean verify
+
+      - name: Build Matching Service image
+        run: docker build --pull --progress=plain --tag fixforward-matching:${{ github.sha }} .
+
+      - name: Start isolated PostgreSQL and RabbitMQ
         run: |
-          $ErrorActionPreference = "Stop"
-          $suffix = "${{ github.run_id }}-${{ github.run_attempt }}"
-          $network = "matching-ci-$suffix"
-          $postgres = "matching-postgres-$suffix"
-          $rabbit = "matching-rabbit-$suffix"
-          $app = "matching-app-$suffix"
-          $image = "fixforward-matching:${{ github.sha }}"
-          $appStarted = $false
-          try {
-            docker build --pull -t $image .
-            if ($LASTEXITCODE -ne 0) { throw "Docker image build failed." }
+          set -euo pipefail
+          suffix="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          network="matching-ci-$suffix"
+          echo "MATCHING_NETWORK=$network" >> "$GITHUB_ENV"
+          docker network create "$network"
+          docker run --detach --name "matching-postgres-$suffix" --network "$network" \
+            --health-cmd "pg_isready -U matching_user -d matching_db" \
+            --health-interval 5s --health-timeout 3s --health-retries 30 \
+            --env POSTGRES_DB=matching_db --env POSTGRES_USER=matching_user \
+            --env POSTGRES_PASSWORD=matching_password postgres:16-alpine
+          docker run --detach --name "matching-rabbit-$suffix" --network "$network" \
+            --health-cmd "rabbitmq-diagnostics -q ping" \
+            --health-interval 5s --health-timeout 5s --health-retries 30 \
+            --env RABBITMQ_DEFAULT_USER=matching --env RABBITMQ_DEFAULT_PASS=matching_password rabbitmq:4-management
+          for attempt in $(seq 1 60); do
+            pg_state="$(docker inspect --format='{{.State.Health.Status}}' "matching-postgres-$suffix")"
+            rabbit_state="$(docker inspect --format='{{.State.Health.Status}}' "matching-rabbit-$suffix")"
+            if [ "$pg_state" = healthy ] && [ "$rabbit_state" = healthy ]; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs "matching-postgres-$suffix"
+          docker logs "matching-rabbit-$suffix"
+          echo "PostgreSQL/RabbitMQ did not become healthy."
+          exit 1
 
-            docker network create $network | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "Could not create isolated Docker network." }
+      - name: Start Matching Service and verify runtime security
+        run: |
+          set -euo pipefail
+          suffix="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          network="$MATCHING_NETWORK"
+          docker run --detach --name "matching-app-$suffix" --network "$network" \
+            --publish 127.0.0.1:18080:8080 \
+            --env "MATCHING_DB_URL=jdbc:postgresql://matching-postgres-$suffix:5432/matching_db" \
+            --env MATCHING_DB_USERNAME=matching_user \
+            --env MATCHING_DB_PASSWORD=matching_password \
+            --env "RABBITMQ_HOST=matching-rabbit-$suffix" \
+            --env RABBITMQ_USERNAME=matching \
+            --env RABBITMQ_PASSWORD=matching_password \
+            --env JWT_SECRET=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= \
+            --env MATCHING_OAUTH2_CLIENT_ID=ci-smoke-client \
+            --env MATCHING_OAUTH2_CLIENT_SECRET=ci-smoke-secret \
+            --env OAUTH2_TOKEN_URI=http://identity-not-configured.invalid/oauth2/token \
+            --env REPAIR_REQUEST_SERVICE_URL=http://repair-request-not-configured.invalid \
+            --env PROVIDER_SERVICE_URL=http://provider-not-configured.invalid \
+            fixforward-matching:${{ github.sha }}
+          healthy=false
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:18080/actuator/health | grep -q '"status":"UP"'; then
+              healthy=true
+              break
+            fi
+            if [ "$(docker inspect --format='{{.State.Running}}' "matching-app-$suffix")" != true ]; then
+              docker logs "matching-app-$suffix"
+              exit 1
+            fi
+            sleep 2
+          done
+          if [ "$healthy" != true ]; then
+            docker logs "matching-app-$suffix"
+            echo "Matching Service did not become healthy."
+            exit 1
+          fi
+          uid="$(docker exec "matching-app-$suffix" id -u)"
+          test "$uid" = 10001 || { echo "Expected non-root uid 10001, got $uid"; exit 1; }
+          migrations="$(docker exec "matching-postgres-$suffix" psql -U matching_user -d matching_db -tAc "SELECT COUNT(*) FROM flyway_schema_history WHERE success = true")"
+          test "$migrations" -ge 4 || { echo "Expected >=4 successful migrations, got $migrations"; exit 1; }
+          status="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/internal/v1/matching/repair-requests/00000000-0000-0000-0000-000000000001/providers/00000000-0000-0000-0000-000000000002)"
+          test "$status" = 401 || { echo "Internal endpoint should return 401, got $status"; exit 1; }
+          status="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/api/v1/matching/repair-requests/00000000-0000-0000-0000-000000000001)"
+          test "$status" = 401 || { echo "Customer endpoint should return 401, got $status"; exit 1; }
 
-            docker run --detach --name $postgres --network $network `
-              --health-cmd "pg_isready -U matching_user -d matching_db" `
-              --health-interval 5s --health-timeout 3s --health-retries 30 `
-              --env POSTGRES_DB=matching_db --env POSTGRES_USER=matching_user `
-              --env POSTGRES_PASSWORD=matching_password postgres:16-alpine | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "Could not start PostgreSQL container." }
+      - name: Collect Matching Service diagnostics
+        if: failure()
+        run: |
+          docker ps -a
+          for name in $(docker ps -aq --filter "name=matching-"); do docker logs "$name" || true; done
 
-            docker run --detach --name $rabbit --network $network `
-              --health-cmd "rabbitmq-diagnostics -q ping" `
-              --health-interval 5s --health-timeout 5s --health-retries 30 `
-              --env RABBITMQ_DEFAULT_USER=matching --env RABBITMQ_DEFAULT_PASS=matching_password rabbitmq:4-management | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "Could not start RabbitMQ container." }
-
-            $dependenciesReady = $false
-            for ($attempt = 0; $attempt -lt 60; $attempt++) {
-              $pgState = docker inspect --format '{{.State.Health.Status}}' $postgres 2>$null
-              $rabbitState = docker inspect --format '{{.State.Health.Status}}' $rabbit 2>$null
-              if ($pgState -eq "healthy" -and $rabbitState -eq "healthy") {
-                $dependenciesReady = $true
-                break
-              }
-              Start-Sleep -Seconds 2
-            }
-            if (-not $dependenciesReady) {
-              docker logs $postgres
-              docker logs $rabbit
-              throw "PostgreSQL and RabbitMQ did not become healthy."
-            }
-
-            docker run --detach --name $app --network $network `
-              --publish "127.0.0.1:18080:8080" `
-              --env "MATCHING_DB_URL=jdbc:postgresql://${postgres}:5432/matching_db" `
-              --env MATCHING_DB_USERNAME=matching_user `
-              --env MATCHING_DB_PASSWORD=matching_password `
-              --env "RABBITMQ_HOST=$rabbit" --env RABBITMQ_USERNAME=matching `
-              --env RABBITMQ_PASSWORD=matching_password `
-              --env JWT_SECRET=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= `
-              --env MATCHING_OAUTH2_CLIENT_ID=ci-smoke-client `
-              --env MATCHING_OAUTH2_CLIENT_SECRET=ci-smoke-secret `
-              --env OAUTH2_TOKEN_URI=http://identity-not-configured.invalid/oauth2/token `
-              --env REPAIR_REQUEST_SERVICE_URL=http://repair-request-not-configured.invalid `
-              --env PROVIDER_SERVICE_URL=http://provider-not-configured.invalid `
-              $image | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "Could not start Matching Service container." }
-            $appStarted = $true
-
-            $healthy = $false
-            for ($attempt = 0; $attempt -lt 60; $attempt++) {
-              try {
-                $response = Invoke-RestMethod -Uri "http://127.0.0.1:18080/actuator/health" -TimeoutSec 5
-                if ($response.status -eq "UP") { $healthy = $true; break }
-              } catch {
-                Start-Sleep -Seconds 2
-              }
-              Start-Sleep -Seconds 2
-            }
-            if (-not $healthy) {
-              docker logs $app
-              throw "Matching Service container did not report UP."
-            }
-            $uid = docker exec $app id -u
-            if ($LASTEXITCODE -ne 0 -or $uid.Trim() -ne "10001") {
-              throw "Matching Service must run as non-root uid 10001; actual uid was '$uid'."
-            }
-            $migrationCount = docker exec $postgres psql -U matching_user -d matching_db -tAc "SELECT COUNT(*) FROM flyway_schema_history WHERE success = true"
-            if ($LASTEXITCODE -ne 0 -or [int]$migrationCount -lt 4) {
-              docker logs $app
-              throw "Expected at least four successful Flyway migrations; found $migrationCount."
-            }
-            Write-Host "[PASS] Flyway migrations applied successfully ($migrationCount migrations)."
-
-            function Get-HttpStatus([string]$uri) {
-              try {
-                return [int](Invoke-WebRequest -UseBasicParsing -Uri $uri).StatusCode
-              } catch {
-                if ($_.Exception.Response) {
-                  return [int]$_.Exception.Response.StatusCode.value__
-                }
-                throw
-              }
-            }
-            $unauthenticatedStatus = Get-HttpStatus "http://127.0.0.1:18080/internal/v1/matching/repair-requests/00000000-0000-0000-0000-000000000001/providers/00000000-0000-0000-0000-000000000002"
-            if ($unauthenticatedStatus -ne 401) {
-              throw "Internal quotation eligibility endpoint should reject missing service token with HTTP 401; got $unauthenticatedStatus."
-            }
-            $customerReadStatus = Get-HttpStatus "http://127.0.0.1:18080/api/v1/matching/repair-requests/00000000-0000-0000-0000-000000000001"
-            if ($customerReadStatus -ne 401) {
-              throw "Customer matching result endpoint should reject missing customer token with HTTP 401; got $customerReadStatus."
-            }
-            Write-Host "[PASS] Docker image built; PostgreSQL and RabbitMQ containers healthy; Matching container healthy; protected APIs reject anonymous callers."
-          } finally {
-            if ($appStarted) { docker logs $app }
-            foreach ($name in @($app, $rabbit, $postgres)) {
-              $exists = docker ps -aq --filter "name=^/$name$"
-              if ($exists) { docker rm -f $name | Out-Null }
-            }
-            $networkExists = docker network ls -q --filter "name=^$network$"
-            if ($networkExists) { docker network rm $network | Out-Null }
-          }
+      - name: Remove Matching Service containers and network
+        if: always()
+        run: |
+          suffix="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker rm -f "matching-app-$suffix" "matching-rabbit-$suffix" "matching-postgres-$suffix" 2>/dev/null || true
+          docker network rm "matching-ci-$suffix" 2>/dev/null || true
