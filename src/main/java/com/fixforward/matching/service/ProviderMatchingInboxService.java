@@ -12,7 +12,6 @@ import com.fixforward.matching.dto.ProviderRepairRequestMatchResponse;
 import com.fixforward.matching.entity.MatchingResultEntity;
 import com.fixforward.matching.repository.MatchingResultRepository;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /** Returns only candidate entries belonging to one authenticated provider. */
 @Service
@@ -30,7 +29,6 @@ public class ProviderMatchingInboxService {
         this.requestDetailsClient = requestDetailsClient;
     }
 
-    @Transactional(readOnly = true)
     public List<ProviderRepairRequestMatchResponse> getInbox(UUID providerId) {
         if (providerId == null) throw new IllegalArgumentException("providerId is required");
         List<ProviderRepairRequestMatchResponse> response = new ArrayList<>();
