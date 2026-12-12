@@ -3,6 +3,7 @@ package com.fixforward.matching.client;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -11,7 +12,7 @@ import org.springframework.web.client.RestClientException;
 public class ProductProviderSnapshotClient {
     private final RestClient restClient;
 
-    public ProductProviderSnapshotClient(RestClient productRestClient) {
+    public ProductProviderSnapshotClient(@Qualifier("productRestClient") RestClient productRestClient) {
         this.restClient = productRestClient;
     }
 
