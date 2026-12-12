@@ -4,13 +4,15 @@ import java.time.Instant;
 import java.util.UUID;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fixforward.matching.client.ProviderRepairRequestDetails;
 
-/** One provider-specific ranked technician candidate for a matched repair request. */
+/** One provider-specific ranked technician candidate and its authorised repair context. */
 public record ProviderRepairRequestMatchResponse(
         UUID repairRequestId,
         UUID assessmentId,
         String outcome,
         int rankingVersion,
         Instant evaluatedAt,
-        JsonNode candidate) {
+        JsonNode candidate,
+        ProviderRepairRequestDetails requestDetails) {
 }
