@@ -15,6 +15,8 @@ import com.fixforward.matching.client.ProviderProductSnapshot;
 import com.fixforward.matching.client.ProductProviderSnapshotClient;
 import com.fixforward.matching.client.DocumentProviderPreviewClient;
 import com.fixforward.matching.client.ProviderDocumentPreview;
+import com.fixforward.matching.client.ProviderRepairAssessment;
+import com.fixforward.matching.client.AssessmentProviderSnapshotClient;
 import com.fixforward.matching.client.RepairRequestMatchingSnapshotClient;
 import com.fixforward.matching.entity.MatchingResultEntity;
 import com.fixforward.matching.repository.MatchingResultRepository;
@@ -28,8 +30,10 @@ class ProviderMatchingInboxServiceTest {
             mock(ProductProviderSnapshotClient.class);
     private final DocumentProviderPreviewClient documentPreviewClient =
             mock(DocumentProviderPreviewClient.class);
+    private final AssessmentProviderSnapshotClient assessmentClient =
+            mock(AssessmentProviderSnapshotClient.class);
     private final ProviderMatchingInboxService service =
-            new ProviderMatchingInboxService(repository, new ObjectMapper(), requestDetailsClient, productSnapshotClient, documentPreviewClient);
+            new ProviderMatchingInboxService(repository, new ObjectMapper(), requestDetailsClient, productSnapshotClient, documentPreviewClient, assessmentClient);
 
     @Test
     void returnsOnlyCandidatesForAuthenticatedProviderWithAuthorisedRequestDetails() {
@@ -66,6 +70,13 @@ class ProviderMatchingInboxServiceTest {
         when(documentPreviewClient.getPreview(documentId)).thenReturn(new ProviderDocumentPreview(
                 documentId, "REPAIR_PHOTO", "repair.jpg", "image/jpeg", 100L,
                 "https://storage.example.test/preview", Instant.now().plusSeconds(300)));
+        when(assessmentClient.getAssessment(assessmentId, requestId)).thenReturn(new ProviderRepairAssessment(
+                assessmentId, requestId, "2", Instant.now(), new ProviderRepairAssessment.AssessmentFields(
+                "Washer drain failure", List.of(new ProviderRepairAssessment.PossibleCause(
+                "Blocked drain filter", "Debris may block drainage", java.math.BigDecimal.valueOf(0.82))),
+                "MODERATE", List.of("Inspect the drain filter"), List.of(), List.of(),
+                List.of("Inspect the filter"), List.of("Disconnect power before inspection"),
+                java.math.BigDecimal.valueOf(0.82), "On-site inspection is required", "PLUMBING", List.of("Plumbing"))));
 
         var inbox = service.getInbox(providerId);
 
@@ -78,6 +89,7 @@ class ProviderMatchingInboxServiceTest {
         assertEquals("FixBrand", inbox.get(0).product().brandName());
         assertEquals("ACTIVE", inbox.get(0).product().warrantyStatus());
         assertEquals("https://storage.example.test/preview", inbox.get(0).attachmentPreviews().get(0).previewUrl());
+        assertEquals("Washer drain failure", inbox.get(0).assessment().assessment().faultSummary());
         verify(requestDetailsClient).getProviderDetails(requestId);
     }
 
@@ -85,12 +97,12 @@ class ProviderMatchingInboxServiceTest {
     void doesNotExposeNoEligibleProviderResults() {
         when(repository.findAllByOutcomeOrderByEvaluatedAtDesc("MATCHED")).thenReturn(List.of());
         assertEquals(List.of(), service.getInbox(UUID.randomUUID()));
-        verifyNoInteractions(requestDetailsClient, productSnapshotClient, documentPreviewClient);
+        verifyNoInteractions(requestDetailsClient, productSnapshotClient, documentPreviewClient, assessmentClient);
     }
 
     @Test
     void rejectsMissingProviderIdentity() {
         assertThrows(IllegalArgumentException.class, () -> service.getInbox(null));
-        verifyNoInteractions(repository, requestDetailsClient, productSnapshotClient, documentPreviewClient);
+        verifyNoInteractions(repository, requestDetailsClient, productSnapshotClient, documentPreviewClient, assessmentClient);
     }
 }
