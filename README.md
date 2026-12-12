@@ -94,3 +94,12 @@ Optional Actions variables:
 - `OAUTH2_AUDIENCE` (default `fixforward-internal-services`)
 
 Dispatch **Matching Live R3 Acceptance** with both repair-request UUIDs, product-category UUID, city/state and optional postal code/availability instant. Customer JWTs are time-limited; set fresh owner tokens immediately before dispatch and rotate/remove the temporary secrets afterwards. A successful run verifies Identity token issuance and JWKS signature/claims, authenticated Repair Request snapshot and Provider candidate reads, rejection of invalid credentials/tokens, and both customer-owned Matching results. This live workflow must pass before claiming cross-service R3 E2E complete.
+
+
+## Provider matching inbox (R9)
+
+Authenticated provider accounts can retrieve only the ranked technician candidates that belong to their linked provider profile:
+
+`GET /api/v1/provider/matching/repair-requests`
+
+The endpoint is provider-role-only. It resolves `providerId` from the signed Identity access token claim; a provider token without a linked `providerId` is rejected. It returns one entry per matching technician candidate, containing the repair request ID, assessment ID, outcome, ranking version, evaluation timestamp and the provider's own candidate record. Other providers' candidates and customer identity data are not returned. `NO_ELIGIBLE_PROVIDERS` outcomes do not appear in a provider inbox. The endpoint is read-only; quotation submission remains a separate Quotation Service operation. The API Gateway's existing `/api/v1/matching/**` route must also route `/api/v1/provider/matching/**` to Matching Service; see the Gateway R9 follow-up note.
