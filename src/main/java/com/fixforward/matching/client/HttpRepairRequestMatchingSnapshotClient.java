@@ -60,6 +60,37 @@ public class HttpRepairRequestMatchingSnapshotClient
         }
     }
 
+
+    @Override
+    public ProviderRepairRequestDetails getProviderDetails(UUID repairRequestId) {
+        if (repairRequestId == null) {
+            throw new IllegalArgumentException("repairRequestId must not be null");
+        }
+        try {
+            ProviderRepairRequestDetails details = restClient.get()
+                    .uri("/internal/v1/repair-requests/{repairRequestId}/provider-details", repairRequestId)
+                    .retrieve()
+                    .body(ProviderRepairRequestDetails.class);
+            if (details == null || !repairRequestId.equals(details.repairRequestId())) {
+                throw new RepairRequestSnapshotException(
+                        HttpStatusCode.valueOf(502),
+                        "Repair Request Service returned an empty or mismatched provider detail snapshot.");
+            }
+            return details;
+        } catch (RestClientResponseException exception) {
+            throw new RepairRequestSnapshotException(
+                    exception.getStatusCode(),
+                    "Repair Request Service rejected the provider detail request (HTTP "
+                            + exception.getStatusCode().value() + ").",
+                    exception);
+        } catch (RestClientException exception) {
+            throw new RepairRequestSnapshotException(
+                    HttpStatusCode.valueOf(503),
+                    "Repair Request Service could not be reached for provider details.",
+                    exception);
+        }
+    }
+
     private void validateSnapshot(
             UUID requestedRepairRequestId,
             RepairRequestMatchingSnapshot snapshot) {
