@@ -3,13 +3,14 @@ package com.fixforward.matching.client;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.client.RestClient;
 
 @Component
 public class AssessmentProviderSnapshotClient {
     private final RestClient restClient;
 
-    public AssessmentProviderSnapshotClient(RestClient aiRestClient) {
+    public AssessmentProviderSnapshotClient(@Qualifier("aiRestClient") RestClient aiRestClient) {
         this.restClient = aiRestClient;
     }
 
