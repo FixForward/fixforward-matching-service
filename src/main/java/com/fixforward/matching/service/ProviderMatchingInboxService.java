@@ -62,7 +62,7 @@ public class ProviderMatchingInboxService {
                             details = requestDetailsClient.getProviderDetails(entity.getRepairRequestId());
                             product = productSnapshotClient.getSnapshot(details.productId());
                             attachmentPreviews = details.attachmentDocumentIds().stream()
-                                    .map(documentPreviewClient::getPreview).toList();
+                                    .map(documentPreviewClient::getPreview).flatMap(java.util.Optional::stream).toList();
                             assessment = assessmentClient.getAssessment(
                                     entity.getAssessmentId(), entity.getRepairRequestId());
                         }
