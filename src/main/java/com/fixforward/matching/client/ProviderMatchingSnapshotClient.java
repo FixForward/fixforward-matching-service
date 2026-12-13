@@ -6,5 +6,6 @@ import java.util.UUID;
 
 public interface ProviderMatchingSnapshotClient {
     List<ProviderMatchingSnapshot> getCandidates(
-            UUID productCategoryId, String city, String state, String postalCode, Instant availableAt);
+            UUID productCategoryId, String city, String state, String postalCode,
+            Instant requestedAppointmentStart, Instant requestedAppointmentEnd);
 }

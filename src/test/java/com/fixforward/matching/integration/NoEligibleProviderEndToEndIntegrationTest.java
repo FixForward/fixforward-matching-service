@@ -125,7 +125,8 @@ class NoEligibleProviderEndToEndIntegrationTest {
                 List.of("pump repair"),
                 new RepairRequestMatchingSnapshot.ServiceLocation(
                         "Hyderabad", "Telangana", "500001", "IN"),
-                1);
+                Instant.parse("2030-01-01T10:00:00Z"), Instant.parse("2030-01-01T12:00:00Z"),
+                2);
 
         when(repairRequestSnapshotClient.getSnapshot(requestId)).thenReturn(snapshot);
         ProviderMatchingSnapshot unverifiedProvider = new ProviderMatchingSnapshot(
@@ -135,7 +136,8 @@ class NoEligibleProviderEndToEndIntegrationTest {
                 List.of(new ProviderMatchingSnapshot.Technician(
                         UUID.randomUUID(), true,
                         List.of(new ProviderMatchingSnapshot.Skill("pump repair", "EXPERT", 8)),
-                        true, Instant.now(), "Asia/Kolkata")), null);
+                        true, Instant.parse("2030-01-01T10:00:00Z"),
+                        Instant.parse("2030-01-01T12:00:00Z"), "Asia/Kolkata")), null);
         ProviderMatchingSnapshot unsupportedCategoryProvider = new ProviderMatchingSnapshot(
                 UUID.randomUUID(), "Wrong Category Provider", true, "VERIFIED",
                 List.of(UUID.randomUUID()),
@@ -144,7 +146,8 @@ class NoEligibleProviderEndToEndIntegrationTest {
                 List.of(new ProviderMatchingSnapshot.Technician(
                         UUID.randomUUID(), true,
                         List.of(new ProviderMatchingSnapshot.Skill("pump repair", "EXPERT", 8)),
-                        true, Instant.now(), "Asia/Kolkata")), null);
+                        true, Instant.parse("2030-01-01T10:00:00Z"),
+                        Instant.parse("2030-01-01T12:00:00Z"), "Asia/Kolkata")), null);
         ProviderMatchingSnapshot missingSkillProvider = new ProviderMatchingSnapshot(
                 UUID.randomUUID(), "Missing Skill Provider", true, "VERIFIED", List.of(categoryId),
                 List.of(new ProviderMatchingSnapshot.ServiceArea(
@@ -152,10 +155,11 @@ class NoEligibleProviderEndToEndIntegrationTest {
                 List.of(new ProviderMatchingSnapshot.Technician(
                         UUID.randomUUID(), true,
                         List.of(new ProviderMatchingSnapshot.Skill("motor repair", "EXPERT", 8)),
-                        true, Instant.now(), "Asia/Kolkata")), null);
+                        true, Instant.parse("2030-01-01T10:00:00Z"),
+                        Instant.parse("2030-01-01T12:00:00Z"), "Asia/Kolkata")), null);
 
         when(providerSnapshotClient.getCandidates(
-                eq(categoryId), eq("Hyderabad"), eq("Telangana"), eq("500001"), any()))
+                eq(categoryId), eq("Hyderabad"), eq("Telangana"), eq("500001"), any(), any()))
                 .thenThrow(new ProviderSnapshotException(
                         org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "simulated temporary provider outage"))
                 .thenThrow(new ProviderSnapshotException(
@@ -183,7 +187,7 @@ class NoEligibleProviderEndToEndIntegrationTest {
 
         verify(repairRequestSnapshotClient, timeout(10_000).times(3)).getSnapshot(requestId);
         verify(providerSnapshotClient, timeout(10_000).times(3)).getCandidates(
-                eq(categoryId), eq("Hyderabad"), eq("Telangana"), eq("500001"), any());
+                eq(categoryId), eq("Hyderabad"), eq("Telangana"), eq("500001"), any(), any());
 
         HttpResponse<String> ownerResponse = getMatchingResult(requestId, customerId);
         assertEquals(200, ownerResponse.statusCode());
@@ -209,7 +213,7 @@ class NoEligibleProviderEndToEndIntegrationTest {
         Thread.sleep(1_000);
         verify(repairRequestSnapshotClient, times(3)).getSnapshot(requestId);
         verify(providerSnapshotClient, times(3)).getCandidates(
-                eq(categoryId), eq("Hyderabad"), eq("Telangana"), eq("500001"), any());
+                eq(categoryId), eq("Hyderabad"), eq("Telangana"), eq("500001"), any(), any());
         assertEquals(1, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM matching_event_inbox WHERE event_id = ?",
                 Integer.class, eventId));
@@ -236,7 +240,8 @@ class NoEligibleProviderEndToEndIntegrationTest {
                 List.of("pump repair"),
                 new RepairRequestMatchingSnapshot.ServiceLocation(
                         "Hyderabad", "Telangana", "500001", "IN"),
-                1);
+                Instant.parse("2030-01-01T10:00:00Z"), Instant.parse("2030-01-01T12:00:00Z"),
+                2);
         ProviderMatchingSnapshot eligibleProvider = new ProviderMatchingSnapshot(
                 providerId,
                 "Verified Repair Partner",
@@ -250,13 +255,14 @@ class NoEligibleProviderEndToEndIntegrationTest {
                         true,
                         List.of(new ProviderMatchingSnapshot.Skill("pump repair", "EXPERT", 8)),
                         true,
-                        Instant.now(),
+                        Instant.parse("2030-01-01T10:00:00Z"),
+                        Instant.parse("2030-01-01T12:00:00Z"),
                         "Asia/Kolkata")),
                 null);
 
         when(repairRequestSnapshotClient.getSnapshot(requestId)).thenReturn(snapshot);
         when(providerSnapshotClient.getCandidates(
-                eq(categoryId), eq("Hyderabad"), eq("Telangana"), eq("500001"), any()))
+                eq(categoryId), eq("Hyderabad"), eq("Telangana"), eq("500001"), any(), any()))
                 .thenReturn(List.of(eligibleProvider));
 
         RepairRequestReadyForMatchingEvent event = new RepairRequestReadyForMatchingEvent(
@@ -286,7 +292,7 @@ class NoEligibleProviderEndToEndIntegrationTest {
         Thread.sleep(1_000);
         verify(repairRequestSnapshotClient, times(1)).getSnapshot(requestId);
         verify(providerSnapshotClient, times(1)).getCandidates(
-                eq(categoryId), eq("Hyderabad"), eq("Telangana"), eq("500001"), any());
+                eq(categoryId), eq("Hyderabad"), eq("Telangana"), eq("500001"), any(), any());
         assertEquals(1, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM matching_event_inbox WHERE event_id = ?",
                 Integer.class, eventId));

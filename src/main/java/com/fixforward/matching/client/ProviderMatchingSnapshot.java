@@ -30,7 +30,8 @@ public record ProviderMatchingSnapshot(
             boolean active,
             List<Skill> skills,
             boolean available,
-            Instant availabilityCheckedAt,
+            Instant requestedAppointmentStart,
+            Instant requestedAppointmentEnd,
             String timezone) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)

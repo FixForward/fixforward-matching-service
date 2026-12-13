@@ -26,7 +26,8 @@ class HttpProviderMatchingSnapshotClientTest {
 
     private static final UUID CATEGORY_ID =
             UUID.fromString("40000000-0000-0000-0000-000000000004");
-    private static final Instant AVAILABLE_AT = Instant.parse("2026-12-07T10:15:30Z");
+    private static final Instant REQUESTED_START = Instant.parse("2030-01-01T10:00:00Z");
+    private static final Instant REQUESTED_END = Instant.parse("2030-01-01T12:00:00Z");
 
     private MockRestServiceServer server;
     private HttpProviderMatchingSnapshotClient client;
@@ -52,7 +53,8 @@ class HttpProviderMatchingSnapshotClientTest {
                 .andExpect(queryParam("city", "Hyderabad"))
                 .andExpect(queryParam("state", "Telangana"))
                 .andExpect(queryParam("postalCode", "500001"))
-                .andExpect(queryParam("availableAt", AVAILABLE_AT.toString()))
+                .andExpect(queryParam("requestedAppointmentStart", REQUESTED_START.toString()))
+                .andExpect(queryParam("requestedAppointmentEnd", REQUESTED_END.toString()))
                 .andRespond(withSuccess("""
                         [
                           {
@@ -72,7 +74,8 @@ class HttpProviderMatchingSnapshotClientTest {
                                   {"name":"pump repair","expertiseLevel":"ADVANCED","yearsExperience":6}
                                 ],
                                 "available":true,
-                                "availabilityCheckedAt":"2026-12-07T10:15:30Z",
+                                "requestedAppointmentStart":"2030-01-01T10:00:00Z",
+                                "requestedAppointmentEnd":"2030-01-01T12:00:00Z",
                                 "timezone":"Asia/Kolkata"
                               }
                             ],
@@ -82,7 +85,8 @@ class HttpProviderMatchingSnapshotClientTest {
                         """, MediaType.APPLICATION_JSON));
 
         List<ProviderMatchingSnapshot> providers =
-                client.getCandidates(CATEGORY_ID, "Hyderabad", "Telangana", "500001", AVAILABLE_AT);
+                client.getCandidates(CATEGORY_ID, "Hyderabad", "Telangana", "500001",
+                        REQUESTED_START, REQUESTED_END);
 
         assertEquals(1, providers.size());
         ProviderMatchingSnapshot provider = providers.getFirst();
@@ -92,7 +96,8 @@ class HttpProviderMatchingSnapshotClientTest {
         assertEquals("Hyderabad", provider.serviceAreas().getFirst().city());
         assertEquals("pump repair", provider.technicians().getFirst().skills().getFirst().name());
         assertEquals("ADVANCED", provider.technicians().getFirst().skills().getFirst().expertiseLevel());
-        assertEquals(AVAILABLE_AT, provider.technicians().getFirst().availabilityCheckedAt());
+        assertEquals(REQUESTED_START, provider.technicians().getFirst().requestedAppointmentStart());
+        assertEquals(REQUESTED_END, provider.technicians().getFirst().requestedAppointmentEnd());
         assertEquals("Asia/Kolkata", provider.technicians().getFirst().timezone());
         assertNull(provider.feedback());
     }
@@ -105,11 +110,12 @@ class HttpProviderMatchingSnapshotClientTest {
                 .andExpect(queryParam("productCategoryId", CATEGORY_ID.toString()))
                 .andExpect(queryParam("city", "Hyderabad"))
                 .andExpect(queryParam("state", "Telangana"))
-                .andExpect(queryParam("availableAt", AVAILABLE_AT.toString()))
+                .andExpect(queryParam("requestedAppointmentStart", REQUESTED_START.toString()))
+                .andExpect(queryParam("requestedAppointmentEnd", REQUESTED_END.toString()))
                 .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
 
         assertEquals(List.of(), client.getCandidates(
-                CATEGORY_ID, "Hyderabad", "Telangana", null, AVAILABLE_AT));
+                CATEGORY_ID, "Hyderabad", "Telangana", null, REQUESTED_START, REQUESTED_END));
     }
 
     @Test
@@ -119,7 +125,8 @@ class HttpProviderMatchingSnapshotClientTest {
                 .andRespond(withStatus(HttpStatus.FORBIDDEN));
 
         ProviderSnapshotException exception = assertThrows(ProviderSnapshotException.class,
-                () -> client.getCandidates(CATEGORY_ID, "Hyderabad", "Telangana", null, AVAILABLE_AT));
+                () -> client.getCandidates(CATEGORY_ID, "Hyderabad", "Telangana", null,
+                        REQUESTED_START, REQUESTED_END));
 
         assertEquals(403, exception.getStatusCode().value());
         assertEquals(false, exception.isRetryable());
@@ -132,7 +139,8 @@ class HttpProviderMatchingSnapshotClientTest {
                 .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
 
         ProviderSnapshotException exception = assertThrows(ProviderSnapshotException.class,
-                () -> client.getCandidates(CATEGORY_ID, "Hyderabad", "Telangana", null, AVAILABLE_AT));
+                () -> client.getCandidates(CATEGORY_ID, "Hyderabad", "Telangana", null,
+                        REQUESTED_START, REQUESTED_END));
 
         assertEquals(503, exception.getStatusCode().value());
         assertEquals(true, exception.isRetryable());

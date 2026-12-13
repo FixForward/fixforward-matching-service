@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.time.Instant;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
@@ -25,7 +26,8 @@ public class MatchingEngine {
 
     public record ServiceLocation(String city, String state, String postalCode) {}
     public record RequestSnapshot(UUID repairRequestId, UUID assessmentId, UUID productCategoryId,
-                                  List<String> requiredSkills, ServiceLocation location) {}
+                                  List<String> requiredSkills, ServiceLocation location,
+                                  Instant requestedAppointmentStart, Instant requestedAppointmentEnd) {}
     public record Skill(String name, Expertise expertiseLevel, int yearsExperience) {}
     public record ServiceArea(String city, String state, String postalCode, boolean active) {}
     public record Feedback(double averageRating, int reviewCount) {}
@@ -57,6 +59,11 @@ public class MatchingEngine {
         Objects.requireNonNull(request.assessmentId(), "assessmentId");
         Objects.requireNonNull(request.productCategoryId(), "productCategoryId");
         Objects.requireNonNull(request.location(), "location");
+        Objects.requireNonNull(request.requestedAppointmentStart(), "requestedAppointmentStart");
+        Objects.requireNonNull(request.requestedAppointmentEnd(), "requestedAppointmentEnd");
+        if (!request.requestedAppointmentEnd().isAfter(request.requestedAppointmentStart())) {
+            throw new IllegalArgumentException("requestedAppointmentEnd must be after requestedAppointmentStart");
+        }
         if (request.requiredSkills() == null || request.requiredSkills().isEmpty()) {
             throw new IllegalArgumentException("At least one required skill is required");
         }

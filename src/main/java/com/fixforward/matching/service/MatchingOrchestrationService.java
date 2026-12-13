@@ -1,6 +1,5 @@
 package com.fixforward.matching.service;
 
-import java.time.Instant;
 import java.util.List;
 
 import com.fixforward.matching.client.ProviderMatchingSnapshot;
@@ -26,10 +25,10 @@ public class MatchingOrchestrationService {
     }
 
     public MatchingEngine.Evaluation evaluate(RepairRequestMatchingSnapshot request) {
-        Instant availableAt = Instant.now();
         List<ProviderMatchingSnapshot> providerSnapshots = providerClient.getCandidates(
                 request.productCategoryId(), request.serviceLocation().city(),
-                request.serviceLocation().state(), request.serviceLocation().postalCode(), availableAt);
+                request.serviceLocation().state(), request.serviceLocation().postalCode(),
+                request.requestedAppointmentStart(), request.requestedAppointmentEnd());
         List<MatchingEngine.ProviderSnapshot> providers = providerSnapshots == null
                 ? List.of() : providerSnapshots.stream().map(this::toDomain).toList();
 
@@ -37,7 +36,8 @@ public class MatchingOrchestrationService {
                 request.repairRequestId(), request.assessmentId(), request.productCategoryId(),
                 request.requiredSkills(), new MatchingEngine.ServiceLocation(
                         request.serviceLocation().city(), request.serviceLocation().state(),
-                        request.serviceLocation().postalCode()));
+                        request.serviceLocation().postalCode()), request.requestedAppointmentStart(),
+                request.requestedAppointmentEnd());
 
         return matchingEngine.evaluate(requestSnapshot, providers);
     }

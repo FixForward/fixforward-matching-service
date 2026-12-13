@@ -25,6 +25,8 @@ class MatchingOrchestrationServiceTest {
     private final UUID requestId = UUID.randomUUID();
     private final UUID assessmentId = UUID.randomUUID();
     private final UUID categoryId = UUID.randomUUID();
+    private final Instant requestedStart = Instant.parse("2030-01-01T10:00:00Z");
+    private final Instant requestedEnd = Instant.parse("2030-01-01T12:00:00Z");
 
     @BeforeEach
     void setUp() {
@@ -39,21 +41,21 @@ class MatchingOrchestrationServiceTest {
                         "Hyderabad", "Telangana", "500001", true)),
                 List.of(new ProviderMatchingSnapshot.Technician(UUID.randomUUID(), true,
                         List.of(new ProviderMatchingSnapshot.Skill("pump repair", "EXPERT", 6)),
-                        true, Instant.now(), "Asia/Kolkata")), null);
+                        true, requestedStart, requestedEnd, "Asia/Kolkata")), null);
         when(providerClient.getCandidates(eq(categoryId), eq("Hyderabad"), eq("Telangana"),
-                eq("500001"), any())).thenReturn(List.of(provider));
+                eq("500001"), eq(requestedStart), eq(requestedEnd))).thenReturn(List.of(provider));
 
         var evaluation = service.evaluate(request());
 
         assertEquals("MATCHED", evaluation.outcome());
         assertEquals(1, evaluation.candidates().size());
         verify(providerClient).getCandidates(eq(categoryId), eq("Hyderabad"), eq("Telangana"),
-                eq("500001"), any());
+                eq("500001"), eq(requestedStart), eq(requestedEnd));
     }
 
     @Test
     void returnsNoEligibleProvidersWhenProviderListIsEmpty() {
-        when(providerClient.getCandidates(any(), anyString(), anyString(), any(), any()))
+        when(providerClient.getCandidates(any(), anyString(), anyString(), any(), any(), any()))
                 .thenReturn(List.of());
 
         var evaluation = service.evaluate(request());
@@ -65,6 +67,7 @@ class MatchingOrchestrationServiceTest {
         return new RepairRequestMatchingSnapshot(requestId, UUID.randomUUID(), "READY_FOR_MATCHING",
                 assessmentId, UUID.randomUUID(), categoryId, "PLUMBING", List.of("pump repair"),
                 new RepairRequestMatchingSnapshot.ServiceLocation(
-                        "Hyderabad", "Telangana", "500001", "IN"), 1);
+                        "Hyderabad", "Telangana", "500001", "IN"),
+                requestedStart, requestedEnd, 2);
     }
 }

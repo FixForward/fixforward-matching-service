@@ -81,7 +81,8 @@ class RepairRequestReadyForMatchingEventHandlerTest {
                 requestId, UUID.randomUUID(), "READY_FOR_MATCHING", UUID.randomUUID(),
                 UUID.randomUUID(), UUID.randomUUID(), "PLUMBING", List.of("pump repair"),
                 new RepairRequestMatchingSnapshot.ServiceLocation(
-                        "Hyderabad", "Telangana", "500001", "IN"), 1));
+                        "Hyderabad", "Telangana", "500001", "IN"),
+                Instant.parse("2030-01-01T10:00:00Z"), Instant.parse("2030-01-01T12:00:00Z"), 2));
         assertThrows(IllegalStateException.class, () -> handler.handle(validEvent()));
         verify(orchestrationService, never()).evaluate(any());
         verify(persistenceService, never()).persist(any(), any(), any(), anyString(), anyString());
@@ -100,6 +101,7 @@ class RepairRequestReadyForMatchingEventHandlerTest {
                 UUID.fromString("50000000-0000-0000-0000-000000000005"),
                 "PLUMBING", List.of("pump repair"),
                 new RepairRequestMatchingSnapshot.ServiceLocation(
-                        "Hyderabad", "Telangana", "500001", "IN"), 1);
+                        "Hyderabad", "Telangana", "500001", "IN"),
+                Instant.parse("2030-01-01T10:00:00Z"), Instant.parse("2030-01-01T12:00:00Z"), 2);
     }
 }
