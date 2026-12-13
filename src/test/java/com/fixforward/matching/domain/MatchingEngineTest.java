@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
 
@@ -13,9 +14,12 @@ class MatchingEngineTest {
     private final UUID category = UUID.randomUUID();
     private final UUID requestId = UUID.randomUUID();
     private final UUID assessmentId = UUID.randomUUID();
+    private final Instant requestedStart = Instant.parse("2030-01-01T10:00:00Z");
+    private final Instant requestedEnd = Instant.parse("2030-01-01T12:00:00Z");
     private final MatchingEngine.RequestSnapshot request = new MatchingEngine.RequestSnapshot(
             requestId, assessmentId, category, List.of("pump repair", "electrical"),
-            new MatchingEngine.ServiceLocation("Hyderabad", "Telangana", "500001"));
+            new MatchingEngine.ServiceLocation("Hyderabad", "Telangana", "500001"),
+            requestedStart, requestedEnd);
 
     @Test
     void returnsVerifiedActiveAvailableSkillAndCategoryMatch() {
@@ -68,7 +72,7 @@ class MatchingEngineTest {
         assertNoMatch(invalidSkills);
 
         var missingRequiredSkill = new MatchingEngine.RequestSnapshot(requestId, assessmentId, category,
-                java.util.Arrays.asList(" ", null), request.location());
+                java.util.Arrays.asList(" ", null), request.location(), requestedStart, requestedEnd);
         assertThrows(IllegalArgumentException.class,
                 () -> engine.evaluate(missingRequiredSkill, List.of(base)));
     }
@@ -82,17 +86,29 @@ class MatchingEngineTest {
         assertNoMatch(otherCity);
 
         var missingCity = new MatchingEngine.RequestSnapshot(requestId, assessmentId, category,
-                request.requiredSkills(), new MatchingEngine.ServiceLocation(null, "Telangana", "500001"));
+                request.requiredSkills(), new MatchingEngine.ServiceLocation(null, "Telangana", "500001"),
+                requestedStart, requestedEnd);
         assertEquals("NO_ELIGIBLE_PROVIDERS", engine.evaluate(missingCity, List.of(base)).outcome());
     }
 
     @Test
     void missingProductCategoryFailsClosed() {
         var missingCategory = new MatchingEngine.RequestSnapshot(requestId, assessmentId, null,
-                request.requiredSkills(), request.location());
+                request.requiredSkills(), request.location(), requestedStart, requestedEnd);
         assertThrows(NullPointerException.class,
                 () -> engine.evaluate(missingCategory, List.of(provider(
                         UUID.randomUUID(), UUID.randomUUID(), "VERIFIED", true))));
+    }
+
+    @Test
+    void requiresAValidRequestedAppointmentWindow() {
+        var provider = provider(UUID.randomUUID(), UUID.randomUUID(), "VERIFIED", true);
+        var missingStart = new MatchingEngine.RequestSnapshot(requestId, assessmentId, category,
+                request.requiredSkills(), request.location(), null, requestedEnd);
+        var invalidWindow = new MatchingEngine.RequestSnapshot(requestId, assessmentId, category,
+                request.requiredSkills(), request.location(), requestedEnd, requestedStart);
+        assertThrows(NullPointerException.class, () -> engine.evaluate(missingStart, List.of(provider)));
+        assertThrows(IllegalArgumentException.class, () -> engine.evaluate(invalidWindow, List.of(provider)));
     }
 
     @Test
@@ -105,7 +121,8 @@ class MatchingEngineTest {
 
         var requestWithoutPostalCode = new MatchingEngine.RequestSnapshot(requestId, assessmentId, category,
                 List.of("pump repair", "electrical"),
-                new MatchingEngine.ServiceLocation("Hyderabad", "Telangana", null));
+                new MatchingEngine.ServiceLocation("Hyderabad", "Telangana", null),
+                requestedStart, requestedEnd);
         assertEquals("NO_ELIGIBLE_PROVIDERS", engine.evaluate(requestWithoutPostalCode,
                 List.of(provider(UUID.randomUUID(), UUID.randomUUID(), "VERIFIED", true))).outcome());
     }

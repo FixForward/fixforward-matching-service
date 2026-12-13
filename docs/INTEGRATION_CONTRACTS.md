@@ -19,7 +19,7 @@ The owner is sourced only from `customerId` in the authenticated internal Repair
 
 ## 3. Matching -> Provider
 Matching calls the Provider Service's existing endpoint:
-`GET /internal/v1/matching/providers?productCategoryId={uuid}&city={city}&state={state}&postalCode={postalCode}&availableAt={ISO-8601}`
+`GET /internal/v1/matching/providers?productCategoryId={uuid}&city={city}&state={state}&postalCode={postalCode}&requestedAppointmentStart={ISO-8601}&requestedAppointmentEnd={ISO-8601}`
 
 The endpoint is protected by `SCOPE_matching.read`. Provider Service remains authoritative for provider verification, category support, service areas, technician skills and availability. Matching never reads Provider Service tables. Feedback is nullable and is treated as unavailable when no authoritative source exists.
 
@@ -33,8 +33,8 @@ The endpoint is protected by `SCOPE_matching.read`. Provider Service remains aut
 
 ## 5. Matching evaluation and persistence
 - The event's repair-request and assessment IDs must match the authoritative snapshot.
-- Matching queries providers using product category, city, state, postal code and the current evaluation instant.
-- The current Repair Request snapshot has no requested appointment instant or duration. Per the approved R3 v1 contract, availability means available at matching evaluation time; it does not claim fit for a customer-selected future booking slot.
+- Matching queries providers using product category, city, state, postal code and the complete customer-requested appointment interval from Repair Request snapshot version 2.
+- Provider availability must cover the entire requested interval in the technician's local time zone; windows crossing local midnight currently fail closed.
 - The deterministic `MatchingEngine` filters active/verified providers, supported category, active service area, active and available technicians, and technicians holding every required skill.
 - Ranking uses minimum matched-skill expertise, total years of experience, exact-postal match and optional feedback tie-breakers.
 - Outcome is `MATCHED` or `NO_ELIGIBLE_PROVIDERS`.

@@ -53,7 +53,9 @@ class HttpRepairRequestMatchingSnapshotClientTest {
                           "faultCategory":"PLUMBING",
                           "requiredSkills":["pump repair","electrical"],
                           "serviceLocation":{"city":"Hyderabad","state":"Telangana","postalCode":"500001","country":"IN"},
-                          "snapshotVersion":1
+                          "requestedAppointmentStart":"2030-01-01T10:00:00Z",
+                          "requestedAppointmentEnd":"2030-01-01T12:00:00Z",
+                          "snapshotVersion":2
                         }
                         """.formatted(repairRequestId), org.springframework.http.MediaType.APPLICATION_JSON));
 
@@ -107,7 +109,9 @@ class HttpRepairRequestMatchingSnapshotClientTest {
                           "faultCategory":"PLUMBING",
                           "requiredSkills":["pump repair"],
                           "serviceLocation":{"city":"Hyderabad","state":"Telangana","country":"IN"},
-                          "snapshotVersion":1
+                          "requestedAppointmentStart":"2030-01-01T10:00:00Z",
+                          "requestedAppointmentEnd":"2030-01-01T12:00:00Z",
+                          "snapshotVersion":2
                         }
                         """.formatted(otherId), org.springframework.http.MediaType.APPLICATION_JSON));
 

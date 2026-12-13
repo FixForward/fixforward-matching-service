@@ -29,7 +29,8 @@ public class HttpProviderMatchingSnapshotClient implements ProviderMatchingSnaps
 
     @Override
     public List<ProviderMatchingSnapshot> getCandidates(
-            UUID productCategoryId, String city, String state, String postalCode, Instant availableAt) {
+            UUID productCategoryId, String city, String state, String postalCode,
+            Instant requestedAppointmentStart, Instant requestedAppointmentEnd) {
         try {
             return restClient.get()
                     .uri(uriBuilder -> {
@@ -37,7 +38,8 @@ public class HttpProviderMatchingSnapshotClient implements ProviderMatchingSnaps
                                 .queryParam("productCategoryId", productCategoryId)
                                 .queryParam("city", city)
                                 .queryParam("state", state)
-                                .queryParam("availableAt", availableAt);
+                                .queryParam("requestedAppointmentStart", requestedAppointmentStart)
+                                .queryParam("requestedAppointmentEnd", requestedAppointmentEnd);
                         if (postalCode != null && !postalCode.isBlank()) {
                             builder.queryParam("postalCode", postalCode);
                         }

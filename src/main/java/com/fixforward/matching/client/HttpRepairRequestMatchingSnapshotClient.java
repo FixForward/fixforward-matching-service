@@ -120,7 +120,10 @@ public class HttpRepairRequestMatchingSnapshotClient
                 || blank(snapshot.serviceLocation().city())
                 || blank(snapshot.serviceLocation().state())
                 || blank(snapshot.serviceLocation().country())
-                || snapshot.snapshotVersion() != 1) {
+                || snapshot.requestedAppointmentStart() == null
+                || snapshot.requestedAppointmentEnd() == null
+                || !snapshot.requestedAppointmentEnd().isAfter(snapshot.requestedAppointmentStart())
+                || snapshot.snapshotVersion() != 2) {
             throw new RepairRequestSnapshotException(
                     HttpStatusCode.valueOf(409),
                     "Repair Request Service returned an incomplete or unsupported matching snapshot.");

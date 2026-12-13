@@ -2,6 +2,7 @@ package com.fixforward.matching.client;
 
 import java.util.List;
 import java.util.UUID;
+import java.time.Instant;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.Valid;
@@ -24,6 +25,8 @@ public record RepairRequestMatchingSnapshot(
         @NotBlank String faultCategory,
         @NotEmpty List<@NotBlank String> requiredSkills,
         @NotNull @Valid ServiceLocation serviceLocation,
+        @NotNull Instant requestedAppointmentStart,
+        @NotNull Instant requestedAppointmentEnd,
         int snapshotVersion) {
 
     @JsonIgnoreProperties(ignoreUnknown = true)

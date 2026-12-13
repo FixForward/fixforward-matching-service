@@ -14,7 +14,7 @@ Last reviewed against `main` commit `0e8caf2483488dbde8ccbbf67c44c473625159d4` a
 | R3.6 Product category matching | Implemented and unit tested | Exact UUID match; missing/mismatched category fails closed |
 | R3.7 Skill matching | Implemented and unit tested | Trimmed, case-insensitive exact required-skill matching |
 | R3.8 Geographical service area checks | Implemented and unit tested | Active area, city/state and optional postal-code matching |
-| R3.9 Availability checks | Implemented and approved for matching-time semantics | Provider evaluates `availableAt`; the approved v1 contract treats availability as availability at matching evaluation time because the snapshot has no appointment slot |
+| R3.9 Availability checks | Implemented for customer-requested appointment windows | Repair Request snapshot v2 provides the ISO-8601 start/end; Provider requires one local availability interval to cover the full window |
 | R3.10 Verification checks | Implemented and unit tested | Provider must be active and exactly VERIFIED |
 | R3.11 Deterministic ranking | Implemented, unit tested and approved | Expertise, experience, exact postal match, optional feedback, review count and stable UUID tie-breakers; missing feedback is treated as unavailable because no authoritative endpoint exists |
 | R3.12 Matching result APIs | Implemented | Customer ownership-scoped result API and internal quotation eligibility API |
@@ -53,7 +53,7 @@ This new image-build/container-runtime stage is not verified until PR #21's late
 ## Remaining acceptance blockers
 
 1. **Live cross-service OAuth2/E2E:** run the smoke test against real Identity, Repair Request, Provider and Matching services using the configured matching.read client credentials and valid customer JWTs. Verify both `MATCHED` and `NO_ELIGIBLE_PROVIDERS` from ready repair requests.
-2. **R3.9 appointment semantics:** the current Repair Request matching snapshot has no requested appointment instant or duration. Matching currently checks provider availability at the evaluation instant. The team must explicitly accept this interpretation or version the Repair Request contract to carry the requested booking slot and duration.
+2. **Cross-midnight availability:** Provider availability currently models same-day local intervals; windows crossing local midnight fail closed and need product/contract decisions if overnight bookings are required.
 3. **R3.11 ranking policy:** deterministic precedence is implemented and documented. Customer feedback is optional because no authoritative feedback/rating source is exposed in the current contract. The team/product owner must approve the precedence and missing-feedback behavior.
 4. **Final PR review:** PR #21 must pass its new Docker runtime workflow and receive independent approval before merge.
 
